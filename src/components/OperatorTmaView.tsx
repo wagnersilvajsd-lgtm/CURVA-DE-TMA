@@ -2,11 +2,14 @@ import React, {useMemo, useState} from 'react';
 import {MessageSquare, Phone, RotateCcw, Search, UserCheck} from 'lucide-react';
 import type {AttendanceRecord, SegmentFilter} from '../types/operations';
 import {
+  avgDuration,
   computeAgentMetrics,
   computeCategoryBreakdown,
   computeDailyCurve,
   computeHourlyCurve,
   formatTma,
+  formatTmaBoth,
+  formatTmaDecimalMinutes,
 } from '../utils/analytics';
 import {TmaPeakChart} from './TmaPeakChart';
 
@@ -75,11 +78,7 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
 
   const allAgents = useMemo(() => computeAgentMetrics(channelRecords), [channelRecords]);
 
-  const teamOverallTma = useMemo(() => {
-    if (channelRecords.length === 0) return 0;
-    const total = channelRecords.reduce((s, r) => s + r.durationSeconds, 0);
-    return Math.round(total / channelRecords.length);
-  }, [channelRecords]);
+  const teamOverallTma = useMemo(() => avgDuration(channelRecords), [channelRecords]);
 
   const operatorRecords = useMemo(() => {
     if (selectedOperator === 'all') return channelRecords;
@@ -145,17 +144,19 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
     const src = operatorHourlyFiltered;
     const voice = src.filter((r) => r.segment === 'voice');
     const chat = src.filter((r) => r.segment === 'chat');
-    const avg = (list: AttendanceRecord[]) =>
-      list.length > 0 ? Math.round(list.reduce((s, r) => s + r.durationSeconds, 0) / list.length) : 0;
+    const validTmaCount = src.filter(
+      (r) => r.durationSeconds !== null && Number.isFinite(r.durationSeconds) && r.durationSeconds >= 0,
+    ).length;
     const activeDays = new Set(src.map((r) => r.attendanceDate).filter((d) => d && d !== 'Sem data')).size;
-    const overallTma = avg(src);
+    const overallTma = avgDuration(src);
     return {
       total: src.length,
+      validTmaCount,
       voiceCount: voice.length,
       chatCount: chat.length,
       overallTma,
-      voiceTma: avg(voice),
-      chatTma: avg(chat),
+      voiceTma: avgDuration(voice),
+      chatTma: avgDuration(chat),
       activeDays: Math.max(src.length > 0 ? 1 : 0, activeDays),
       deltaVsTeam: overallTma - teamOverallTma,
     };
@@ -351,14 +352,17 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
               ? `TMA Médio (${channelLabel})`
               : `TMA ${channelLabel} — ${selectedOperator}`}
           </p>
-          <p className="mt-1.5 font-mono text-2xl font-semibold text-amber-700 tabular-nums">
-            {formatTma(summaryStats.overallTma)}
+          <p className="mt-1.5 flex items-baseline gap-2 font-mono text-2xl font-semibold text-amber-700 tabular-nums">
+            <span>{formatTma(summaryStats.overallTma)}</span>
+            <span className="text-sm font-medium text-slate-600">
+              ({formatTmaDecimalMinutes(summaryStats.overallTma)})
+            </span>
           </p>
           <p className="mt-1 text-xs text-slate-500 tabular-nums">
             {effectiveChannel === 'voice'
-              ? `${summaryStats.voiceCount} ligações avaliadas`
+              ? `${summaryStats.validTmaCount} de ${summaryStats.voiceCount} ligações válidas`
               : effectiveChannel === 'chat'
-                ? `${summaryStats.chatCount} chats avaliados`
+                ? `${summaryStats.validTmaCount} de ${summaryStats.chatCount} chats válidos`
                 : `Voice ${formatTma(summaryStats.voiceTma)} · Chat ${formatTma(summaryStats.chatTma)}`}
           </p>
         </div>
@@ -522,12 +526,12 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
                         <span
                           className="pointer-events-none absolute top-1/2 -translate-y-1/2 font-mono text-[11px] font-semibold tabular-nums text-slate-900"
                           style={{
-                            left: pct > 78 ? undefined : `calc(${pct}% + 8px)`,
-                            right: pct > 78 ? '8px' : undefined,
+                            left: pct > 74 ? undefined : `calc(${pct}% + 8px)`,
+                            right: pct > 74 ? '8px' : undefined,
                             color: '#0F172A',
                           }}
                         >
-                          {formatTma(agent.tmaSeconds)}
+                          {formatTmaBoth(agent.tmaSeconds)}
                         </span>
                       </div>
 
@@ -638,8 +642,8 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
                             </td>
                           </>
                         )}
-                        <td className="py-2 px-2 text-right font-mono font-semibold text-amber-700">
-                          {formatTma(agent.tmaSeconds)}
+                        <td className="py-2 px-2 text-right font-mono font-semibold text-amber-700 whitespace-nowrap">
+                          {formatTmaBoth(agent.tmaSeconds)}
                         </td>
                         <td
                           className={`py-2 pl-2 text-right font-mono font-medium ${
@@ -749,8 +753,8 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
                               </td>
                             </>
                           )}
-                          <td className="py-1.5 pl-2 text-right font-mono font-semibold text-amber-700">
-                            {formatTma(day.tmaSeconds)}
+                          <td className="py-1.5 pl-2 text-right font-mono font-semibold text-amber-700 whitespace-nowrap">
+                            {formatTmaBoth(day.tmaSeconds)}
                           </td>
                         </tr>
                       ))}
@@ -782,7 +786,7 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
                         <div key={q.name} className="flex items-center justify-between py-2 gap-2">
                           <span className="truncate text-slate-700">{q.name}</span>
                           <span className="shrink-0 font-mono text-slate-900">
-                            {q.count} ({q.sharePercent.toFixed(0)}%) · {formatTma(q.tmaSeconds)}
+                            {q.count} ({q.sharePercent.toFixed(0)}%) · {formatTmaBoth(q.tmaSeconds)}
                           </span>
                         </div>
                       ))}

@@ -1,6 +1,6 @@
 import React, {useMemo, useState} from 'react';
 import type {DailyBucket, HourlyBucket, SegmentFilter} from '../types/operations';
-import {formatTma} from '../utils/analytics';
+import {formatTma, formatTmaBoth, formatTmaDecimalMinutes} from '../utils/analytics';
 
 interface TmaPeakChartProps {
   hourlyBuckets: HourlyBucket[];
@@ -233,7 +233,9 @@ export const TmaPeakChart: React.FC<TmaPeakChartProps> = ({
           </span>
           <span className="inline-flex items-center gap-2">
             <span className="h-0.5 w-4 border-t border-dashed border-slate-500" aria-hidden="true" />
-            <span className="tabular-nums">TMA Médio ({formatTma(overallTmaSeconds)})</span>
+            <span className="tabular-nums">
+              TMA Médio ({formatTma(overallTmaSeconds)} · {formatTmaDecimalMinutes(overallTmaSeconds)})
+            </span>
           </span>
         </div>
         {chartMode === 'hourly' && (
@@ -562,7 +564,7 @@ export const TmaPeakChart: React.FC<TmaPeakChartProps> = ({
               <div className="flex justify-between border-t border-slate-100 pt-1">
                 <span className="text-slate-500">TMA do período</span>
                 <span className="font-mono font-semibold text-amber-700">
-                  {formatTma(activeHover.tmaSeconds)}
+                  {formatTmaBoth(activeHover.tmaSeconds)}
                 </span>
               </div>
               {segmentFilter === 'all' && activeHover.voiceCount > 0 && activeHover.chatCount > 0 && (

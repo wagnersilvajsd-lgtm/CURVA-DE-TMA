@@ -1,6 +1,6 @@
 import React from 'react';
 import type {CategoryMetric, SegmentFilter} from '../types/operations';
-import {formatTma} from '../utils/analytics';
+import {formatTmaBoth} from '../utils/analytics';
 
 interface ChannelQueueBreakdownProps {
   queues: CategoryMetric[];
@@ -68,7 +68,7 @@ export const ChannelQueueBreakdown: React.FC<ChannelQueueBreakdownProps> = ({
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="truncate font-medium text-slate-900">{q.name}</span>
                     <span className="shrink-0 font-mono text-slate-700 tabular-nums">
-                      {q.count} ({q.sharePercent.toFixed(1)}%) · TMA {formatTma(q.tmaSeconds)}
+                      {q.count} ({q.sharePercent.toFixed(1)}%) · TMA {formatTmaBoth(q.tmaSeconds)}
                     </span>
                   </div>
                   <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
@@ -109,7 +109,7 @@ export const ChannelQueueBreakdown: React.FC<ChannelQueueBreakdownProps> = ({
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-slate-900">{src.name}</span>
                       <span className="font-mono text-slate-700 tabular-nums">
-                        {src.count} chats ({src.sharePercent.toFixed(1)}%) · TMA {formatTma(src.tmaSeconds)}
+                        {src.count} chats ({src.sharePercent.toFixed(1)}%) · TMA {formatTmaBoth(src.tmaSeconds)}
                       </span>
                     </div>
                     <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">

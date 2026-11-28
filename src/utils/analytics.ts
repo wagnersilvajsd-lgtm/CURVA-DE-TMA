@@ -17,10 +17,26 @@ export function formatTma(seconds: number): string {
   return formatSecondsToClock(Math.round(seconds));
 }
 
-function avgDuration(records: AttendanceRecord[]): number {
-  if (records.length === 0) return 0;
-  const total = records.reduce((acc, r) => acc + r.durationSeconds, 0);
-  return Math.round(total / records.length);
+export function formatTmaDecimalMinutes(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '0,00 min';
+  return `${(seconds / 60).toFixed(2).replace('.', ',')} min`;
+}
+
+export function formatTmaBoth(seconds: number): string {
+  return `${formatTma(seconds)} (${formatTmaDecimalMinutes(seconds)})`;
+}
+
+export function avgDuration(records: AttendanceRecord[]): number {
+  let totalSeconds = 0;
+  let validCount = 0;
+  for (const r of records) {
+    if (r.durationSeconds !== null && Number.isFinite(r.durationSeconds) && r.durationSeconds >= 0) {
+      totalSeconds += r.durationSeconds;
+      validCount++;
+    }
+  }
+  if (validCount === 0) return 0;
+  return totalSeconds / validCount;
 }
 
 export function computeHourlyCurve(records: AttendanceRecord[]): HourlyBucket[] {
@@ -314,9 +330,12 @@ export function computeHourlyImpactAndLoginPlan(
   }
 
   // Compute daily workload (seconds/day) per hour to normalize pressure across hours
-  const workloadByHour = hourlyBuckets.map((b, h) => {
+  const workloadByHour = hourlyBuckets.map((_b, h) => {
     const recs = grouped[h];
-    const totalSec = recs.reduce((acc, r) => acc + r.durationSeconds, 0);
+    const totalSec = recs.reduce(
+      (acc, r) => acc + (r.durationSeconds !== null && r.durationSeconds >= 0 ? r.durationSeconds : 0),
+      0,
+    );
     return totalSec / activeDaysCount;
   });
 
@@ -341,8 +360,9 @@ export function computeHourlyImpactAndLoginPlan(
       const set = agentsByDay.get(dayKey) ?? new Set<string>();
       set.add(r.agent);
       agentsByDay.set(dayKey, set);
-      if (r.segment === 'voice') voiceSec += r.durationSeconds;
-      else chatSec += r.durationSeconds;
+      const dur = r.durationSeconds !== null && r.durationSeconds >= 0 ? r.durationSeconds : 0;
+      if (r.segment === 'voice') voiceSec += dur;
+      else chatSec += dur;
     }
 
     const dayAgentCounts = Array.from(agentsByDay.values()).map((s) => s.size);

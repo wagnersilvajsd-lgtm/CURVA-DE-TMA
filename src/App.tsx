@@ -1,6 +1,7 @@
 import React, {useMemo, useRef, useState} from 'react';
 import {
   BarChart3,
+  ClipboardCheck,
   Clock,
   Download,
   FileSpreadsheet,
@@ -15,10 +16,12 @@ import {
 import {AgentAverageChart} from './components/AgentAverageChart';
 import {ChannelQueueBreakdown} from './components/ChannelQueueBreakdown';
 import {OperatorTmaView} from './components/OperatorTmaView';
+import {RaMotivesView} from './components/RaMotivesView';
 import {RecordsTable} from './components/RecordsTable';
 import {TmaPeakChart} from './components/TmaPeakChart';
 import {UploadEmptyState} from './components/UploadEmptyState';
 import type {ActiveView, ParsedWorkbookResult, SegmentFilter} from './types/operations';
+import type {RaParsedWorkbook} from './types/ra';
 import {
   computeAgentMetrics,
   computeCategoryBreakdown,
@@ -27,6 +30,8 @@ import {
   computeHourlyImpactAndLoginPlan,
   computeOperationalSummary,
   formatTma,
+  formatTmaBoth,
+  formatTmaDecimalMinutes,
 } from './utils/analytics';
 import {exportAnalyticalReportWorkbook} from './utils/reportExport';
 import {
@@ -40,6 +45,7 @@ const NAV_ITEMS: {id: ActiveView; label: string; icon: React.ComponentType<{clas
   {id: 'agents', label: 'Visão por Atendente', icon: Users},
   {id: 'operator-tma', label: 'TMA por Operador', icon: Clock},
   {id: 'channels', label: 'Filas e Canais', icon: Layers},
+  {id: 'motives', label: 'Motivos e Auditoria R.A.', icon: ClipboardCheck},
   {id: 'records', label: 'Registros da Planilha', icon: Table2},
 ];
 
@@ -47,6 +53,7 @@ export default function App() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [workbook, setWorkbook] = useState<ParsedWorkbookResult | null>(null);
+  const [raWorkbook, setRaWorkbook] = useState<RaParsedWorkbook | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<ActiveView>('overview');
@@ -314,7 +321,7 @@ export default function App() {
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeView === item.id;
-            const isDisabled = !workbook;
+            const isDisabled = !workbook && item.id !== 'motives';
             return (
               <button
                 key={item.id}
@@ -325,7 +332,7 @@ export default function App() {
                   setMobileMenuOpen(false);
                 }}
                 className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
-                  isActive && workbook
+                  isActive && (workbook || item.id === 'motives')
                     ? 'bg-slate-100 text-blue-700'
                     : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                 }`}
@@ -395,7 +402,7 @@ export default function App() {
                 /
               </span>
               <span className="truncate font-display font-semibold text-slate-900">
-                {workbook ? activeNavLabel : 'Importação de Planilha'}
+                {workbook || activeView === 'motives' ? activeNavLabel : 'Importação de Planilha'}
               </span>
             </div>
           </div>
@@ -436,7 +443,13 @@ export default function App() {
         {/* Viewport Body */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8">
           <div className="mx-auto max-w-7xl">
-            {!workbook ? (
+            {activeView === 'motives' ? (
+              <RaMotivesView
+                raWorkbook={raWorkbook}
+                onChangeWorkbook={setRaWorkbook}
+                tmaRecords={workbook?.records ?? []}
+              />
+            ) : !workbook ? (
               <UploadEmptyState
                 onFileSelected={handleFileUpload}
                 onDownloadTemplate={downloadTemplateWorkbook}
@@ -446,14 +459,19 @@ export default function App() {
               />
             ) : (
               <div className="space-y-6">
-                {/* Warnings from parser if any column header was unusual */}
-                {workbook.warnings.length > 0 && (
+                {/* Warnings from parser if any column header was unusual or invalid durations skipped from TMA */}
+                {(workbook.warnings.length > 0 || workbook.invalidDurationCount > 0) && (
                   <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
                     <p className="font-semibold">Observações na leitura da planilha:</p>
                     <ul className="mt-1 list-disc pl-4 space-y-0.5">
                       {workbook.warnings.map((w, i) => (
                         <li key={i}>{w}</li>
                       ))}
+                      {workbook.invalidDurationCount > 0 && (
+                        <li>
+                          {workbook.invalidDurationCount} registro(s) com Data da Entrada/Encerramento vazia, inválida ou duração negativa foram desconsiderados do cálculo da média de TMA.
+                        </li>
+                      )}
                     </ul>
                   </div>
                 )}
@@ -615,8 +633,11 @@ export default function App() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                   <div className="rounded-xl border border-slate-200 bg-white p-5">
                     <p className="text-xs font-medium text-slate-500">TMA Geral</p>
-                    <p className="mt-1.5 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
-                      {formatTma(summary.overallTmaSeconds)}
+                    <p className="mt-1.5 flex items-baseline gap-2 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+                      <span>{formatTma(summary.overallTmaSeconds)}</span>
+                      <span className="text-sm font-medium text-slate-500">
+                        ({formatTmaDecimalMinutes(summary.overallTmaSeconds)})
+                      </span>
                     </p>
                     <p className="mt-1 text-xs text-slate-500 tabular-nums">
                       Voice {formatTma(summary.voiceTmaSeconds)} · Chat {formatTma(summary.chatTmaSeconds)}
@@ -743,7 +764,7 @@ export default function App() {
                                           pk.isTmaSpike ? 'text-red-700' : 'text-amber-700'
                                         }`}
                                       >
-                                        {formatTma(pk.tmaSeconds)}
+                                        {formatTmaBoth(pk.tmaSeconds)}
                                       </td>
                                       <td className="py-2 px-2 text-right font-mono text-slate-700 whitespace-nowrap">
                                         {impact
@@ -822,7 +843,7 @@ export default function App() {
                             <dt className="text-slate-600">Horário de maior TMA</dt>
                             <dd className="font-mono font-semibold text-amber-700">
                               {summary.highestTmaHour
-                                ? `${summary.highestTmaHour.rangeLabel} (${formatTma(summary.highestTmaHour.tmaSeconds)})`
+                                ? `${summary.highestTmaHour.rangeLabel} (${formatTmaBoth(summary.highestTmaHour.tmaSeconds)})`
                                 : '--'}
                             </dd>
                           </div>

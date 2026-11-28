@@ -10,43 +10,15 @@ function normalizeHeader(value: unknown): string {
     .trim();
 }
 
+// Regras estritas: usar APENAS "Data da Entrada" (início) e "Data do Encerramento" (fim).
+// Ignorar qualquer coluna de "Duração" ou "Data do Atendimento".
 const COLUMN_ALIASES = {
-  entryTime: [
-    'horario de entrada',
-    'horario da entrada',
-    'hora de entrada',
-    'hora da entrada',
-    'horario entrada',
-    'hora entrada',
-    'horario',
-    'hora',
-    'inicio',
-  ],
-  attendanceDate: [
-    'data de entrada',
-    'data da entrada',
-    'data entrada',
-    'data do atendimento',
-    'data atendimento',
-    'data contato',
-    'data do contato',
-    'data',
-  ],
+  entryDate: ['data da entrada', 'data de entrada', 'data entrada'],
   closingDate: [
     'data do encerramento',
-    'data encerramento',
     'data de encerramento',
+    'data encerramento',
     'encerramento',
-    'data fim',
-    'data final',
-  ],
-  duration: [
-    'duracao',
-    'tempo de atendimento',
-    'tempo atendimento',
-    'tma',
-    'tempo',
-    'duracao atendimento',
   ],
   agent: ['atendente', 'operador', 'agente', 'consultor', 'responsavel', 'colaborador'],
   customerNumber: [
@@ -95,12 +67,28 @@ function buildHeaderMap(headers: string[]): Partial<Record<ColumnKey, string>> {
   const normalizedHeaders = headers.map((h) => ({raw: h, norm: normalizeHeader(h)}));
 
   const isAllowedForKey = (key: ColumnKey, norm: string): boolean => {
-    if (key === 'entryTime' && norm.startsWith('data')) return false;
-    if (
-      key === 'attendanceDate' &&
-      (norm.includes('encerramento') || norm.includes('fim') || norm.includes('final'))
-    ) {
-      return false;
+    // Never accept "Data do Atendimento", "Duração", etc. for entryDate or closingDate
+    if (key === 'entryDate') {
+      if (
+        norm.includes('atendimento') ||
+        norm.includes('encerramento') ||
+        norm.includes('fim') ||
+        norm.includes('final') ||
+        norm.includes('duracao')
+      ) {
+        return false;
+      }
+      return norm.includes('entrada');
+    }
+    if (key === 'closingDate') {
+      if (
+        norm.includes('atendimento') ||
+        norm.includes('entrada') ||
+        norm.includes('duracao')
+      ) {
+        return false;
+      }
+      return norm.includes('encerramento');
     }
     return true;
   };
@@ -134,11 +122,6 @@ function buildHeaderMap(headers: string[]): Partial<Record<ColumnKey, string>> {
     }
   });
 
-  // If no separate time column exists, extract entry time from DATA DE ENTRADA
-  if (!map.entryTime && map.attendanceDate) {
-    map.entryTime = map.attendanceDate;
-  }
-
   return map;
 }
 
@@ -146,165 +129,144 @@ function pad2(n: number): string {
   return String(Math.max(0, Math.floor(n))).padStart(2, '0');
 }
 
-function parseExcelSerialDate(serial: number): {iso: string; display: string} | null {
-  if (!Number.isFinite(serial) || serial < 20000 || serial > 90000) return null;
-  const parsed = XLSX.SSF.parse_date_code(serial);
-  if (!parsed || !parsed.y || !parsed.m || !parsed.d) return null;
-  const iso = `${parsed.y}-${pad2(parsed.m)}-${pad2(parsed.d)}`;
-  const display = `${pad2(parsed.d)}/${pad2(parsed.m)}/${parsed.y}`;
-  return {iso, display};
+export interface ParsedBrazilianDateTime {
+  utcMs: number;
+  isoDate: string; // YYYY-MM-DD
+  dateDisplay: string; // DD/MM/YYYY
+  timeDisplay: string; // HH:mm:ss
+  dateTimeDisplay: string; // DD/MM/YYYY HH:mm:ss
+  hour: number;
+  minute: number;
+  second: number;
+  hasTime: boolean;
 }
 
-function parseDateValue(val: unknown): {iso: string; display: string} {
-  if (val instanceof Date && !Number.isNaN(val.getTime())) {
-    const y = val.getFullYear();
-    const m = val.getMonth() + 1;
-    const d = val.getDate();
-    return {
-      iso: `${y}-${pad2(m)}-${pad2(d)}`,
-      display: `${pad2(d)}/${pad2(m)}/${y}`,
-    };
+function buildValidatedDateTime(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  second: number,
+  hasTime: boolean,
+): ParsedBrazilianDateTime | null {
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day) ||
+    !Number.isInteger(hour) ||
+    !Number.isInteger(minute) ||
+    !Number.isInteger(second)
+  ) {
+    return null;
+  }
+  if (year < 1970 || year > 2100) return null;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59) return null;
+
+  const utcMs = Date.UTC(year, month - 1, day, hour, minute, second);
+  const check = new Date(utcMs);
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    return null;
   }
 
-  if (typeof val === 'number') {
-    const fromSerial = parseExcelSerialDate(val);
-    if (fromSerial) return fromSerial;
+  const isoDate = `${year}-${pad2(month)}-${pad2(day)}`;
+  const dateDisplay = `${pad2(day)}/${pad2(month)}/${year}`;
+  const timeDisplay = `${pad2(hour)}:${pad2(minute)}:${pad2(second)}`;
+  return {
+    utcMs,
+    isoDate,
+    dateDisplay,
+    timeDisplay,
+    dateTimeDisplay: hasTime ? `${dateDisplay} ${timeDisplay}` : dateDisplay,
+    hour,
+    minute,
+    second,
+    hasTime,
+  };
+}
+
+/**
+ * Faz o parse manual no padrão brasileiro "DD/MM/YYYY HH:mm" ou "DD/MM/YYYY HH:mm:ss"
+ * (sem usar `new Date(string)` para nunca inverter dia e mês).
+ * Para células numéricas seriais do Excel, usa `XLSX.SSF.parse_date_code` diretamente.
+ */
+export function parseBrazilianDateTime(
+  rawVal: unknown,
+  fmtVal?: unknown,
+): ParsedBrazilianDateTime | null {
+  if (rawVal instanceof Date && !Number.isNaN(rawVal.getTime())) {
+    return buildValidatedDateTime(
+      rawVal.getFullYear(),
+      rawVal.getMonth() + 1,
+      rawVal.getDate(),
+      rawVal.getHours(),
+      rawVal.getMinutes(),
+      rawVal.getSeconds(),
+      true,
+    );
   }
 
-  const str = String(val ?? '').trim();
-  if (!str) return {iso: '', display: '-'};
+  if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal >= 20000 && rawVal <= 100000) {
+    const parsed = XLSX.SSF.parse_date_code(rawVal);
+    if (parsed && parsed.y && parsed.m && parsed.d) {
+      const fmtStr = String(fmtVal ?? '');
+      const hasTime = rawVal % 1 !== 0 || fmtStr.includes(':');
+      return buildValidatedDateTime(
+        parsed.y,
+        parsed.m,
+        parsed.d,
+        parsed.H ?? 0,
+        parsed.M ?? 0,
+        Math.round(parsed.S ?? 0) % 60,
+        hasTime,
+      );
+    }
+  }
 
-  // Handle combined datetime strings like "22/11/2026 09:15:00"
-  const datePart = str.split(/[T\s]+/)[0];
+  const candidate =
+    typeof rawVal === 'string' && rawVal.trim() !== ''
+      ? rawVal.trim()
+      : String(fmtVal ?? '').trim();
 
-  // DD/MM/YYYY or DD-MM-YYYY or DD/MM/YY
-  const brMatch = datePart.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+  if (!candidate) return null;
+
+  // Padrão brasileiro manual: DD/MM/YYYY HH:mm(:ss) ou DD-MM-YYYY HH:mm(:ss)
+  const brMatch = candidate.match(
+    /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})(?:[,\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/,
+  );
   if (brMatch) {
-    const d = Number(brMatch[1]);
-    const m = Number(brMatch[2]);
-    let y = Number(brMatch[3]);
-    if (y < 100) y += 2000;
-    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
-      return {
-        iso: `${y}-${pad2(m)}-${pad2(d)}`,
-        display: `${pad2(d)}/${pad2(m)}/${y}`,
-      };
-    }
+    const day = Number(brMatch[1]);
+    const month = Number(brMatch[2]);
+    let year = Number(brMatch[3]);
+    if (year < 100) year += 2000;
+    const hasTime = brMatch[4] !== undefined && brMatch[5] !== undefined;
+    const hour = hasTime ? Number(brMatch[4]) : 0;
+    const minute = hasTime ? Number(brMatch[5]) : 0;
+    const second = brMatch[6] !== undefined ? Number(brMatch[6]) : 0;
+    return buildValidatedDateTime(year, month, day, hour, minute, second, hasTime);
   }
 
-  // YYYY-MM-DD or YYYY/MM/DD
-  const isoMatch = datePart.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+  // Fallback explícito apenas para formato ISO YYYY-MM-DD HH:mm(:ss)
+  const isoMatch = candidate.match(
+    /^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})(?:[,\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/,
+  );
   if (isoMatch) {
-    const y = Number(isoMatch[1]);
-    const m = Number(isoMatch[2]);
-    const d = Number(isoMatch[3]);
-    return {
-      iso: `${y}-${pad2(m)}-${pad2(d)}`,
-      display: `${pad2(d)}/${pad2(m)}/${y}`,
-    };
-  }
-
-  // Fallback native Date
-  const native = new Date(str);
-  if (!Number.isNaN(native.getTime())) {
-    const y = native.getFullYear();
-    const m = native.getMonth() + 1;
-    const d = native.getDate();
-    return {
-      iso: `${y}-${pad2(m)}-${pad2(d)}`,
-      display: `${pad2(d)}/${pad2(m)}/${y}`,
-    };
-  }
-
-  return {iso: str, display: str};
-}
-
-function parseTimeOfDay(val: unknown): {hour: number; minute: number; second: number; formatted: string} | null {
-  if (val instanceof Date && !Number.isNaN(val.getTime())) {
-    const hour = val.getHours();
-    const minute = val.getMinutes();
-    const second = val.getSeconds();
-    return {hour, minute, second, formatted: `${pad2(hour)}:${pad2(minute)}:${pad2(second)}`};
-  }
-
-  if (typeof val === 'number' && Number.isFinite(val)) {
-    const frac = val >= 1 ? val - Math.floor(val) : val;
-    if (frac >= 0 && frac < 1) {
-      const totalSeconds = Math.round(frac * 86400) % 86400;
-      const hour = Math.floor(totalSeconds / 3600);
-      const minute = Math.floor((totalSeconds % 3600) / 60);
-      const second = totalSeconds % 60;
-      return {hour, minute, second, formatted: `${pad2(hour)}:${pad2(minute)}:${pad2(second)}`};
-    }
-  }
-
-  const str = String(val ?? '').trim();
-  if (!str) return null;
-
-  // Match HH:MM:SS or HH:MM (optionally inside a datetime string)
-  const timeMatch = str.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/);
-  if (timeMatch) {
-    const hour = Math.min(23, Math.max(0, Number(timeMatch[1])));
-    const minute = Math.min(59, Math.max(0, Number(timeMatch[2])));
-    const second = Math.min(59, Math.max(0, Number(timeMatch[3] ?? 0)));
-    return {hour, minute, second, formatted: `${pad2(hour)}:${pad2(minute)}:${pad2(second)}`};
-  }
-
-  // Match "14h30" or "14h"
-  const hMatch = str.match(/^(\d{1,2})h(\d{2})?$/i);
-  if (hMatch) {
-    const hour = Math.min(23, Math.max(0, Number(hMatch[1])));
-    const minute = Math.min(59, Math.max(0, Number(hMatch[2] ?? 0)));
-    return {hour, minute, second: 0, formatted: `${pad2(hour)}:${pad2(minute)}:00`};
+    const year = Number(isoMatch[1]);
+    const month = Number(isoMatch[2]);
+    const day = Number(isoMatch[3]);
+    const hasTime = isoMatch[4] !== undefined && isoMatch[5] !== undefined;
+    const hour = hasTime ? Number(isoMatch[4]) : 0;
+    const minute = hasTime ? Number(isoMatch[5]) : 0;
+    const second = isoMatch[6] !== undefined ? Number(isoMatch[6]) : 0;
+    return buildValidatedDateTime(year, month, day, hour, minute, second, hasTime);
   }
 
   return null;
-}
-
-function parseDurationSeconds(val: unknown): number {
-  if (val instanceof Date && !Number.isNaN(val.getTime())) {
-    return val.getHours() * 3600 + val.getMinutes() * 60 + val.getSeconds();
-  }
-
-  if (typeof val === 'number' && Number.isFinite(val)) {
-    if (val <= 0) return 0;
-    // Excel serial time fraction (< 1 day)
-    if (val < 1) return Math.round(val * 86400);
-    // Otherwise numeric seconds
-    return Math.round(val);
-  }
-
-  const str = String(val ?? '').trim();
-  if (!str) return 0;
-
-  // HH:MM:SS
-  const hms = str.match(/^(\d+):(\d{1,2}):(\d{1,2})$/);
-  if (hms) {
-    return Number(hms[1]) * 3600 + Number(hms[2]) * 60 + Number(hms[3]);
-  }
-
-  // MM:SS
-  const ms = str.match(/^(\d+):(\d{1,2})$/);
-  if (ms) {
-    return Number(ms[1]) * 60 + Number(ms[2]);
-  }
-
-  // Text like "5m 40s" or "1h 02m 10s"
-  const textMatch = str.match(/(?:(\d+)\s*h)?\s*(?:(\d+)\s*m(?:in)?)?\s*(?:(\d+)\s*s)?/i);
-  if (textMatch && (textMatch[1] || textMatch[2] || textMatch[3])) {
-    const h = Number(textMatch[1] ?? 0);
-    const m = Number(textMatch[2] ?? 0);
-    const s = Number(textMatch[3] ?? 0);
-    return h * 3600 + m * 60 + s;
-  }
-
-  // Numeric string (e.g. "340" or "5,5")
-  const numeric = Number(str.replace(',', '.'));
-  if (Number.isFinite(numeric) && numeric > 0) {
-    return Math.round(numeric);
-  }
-
-  return 0;
 }
 
 export function formatSecondsToClock(totalSeconds: number): string {
@@ -322,9 +284,10 @@ function parseSheetRows(
   sheet: XLSX.WorkSheet,
   segment: Segment,
   sheetName: string,
-): {records: AttendanceRecord[]; warnings: string[]} {
+): {records: AttendanceRecord[]; warnings: string[]; invalidDurationCount: number} {
   const warnings: string[] = [];
-  // Read both formatted strings and raw numbers so we never lose Excel serial precision
+  let invalidDurationCount = 0;
+
   const formattedRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
     raw: false,
     defval: '',
@@ -336,17 +299,17 @@ function parseSheetRows(
 
   if (formattedRows.length === 0) {
     warnings.push(`A aba "${sheetName}" está vazia.`);
-    return {records: [], warnings};
+    return {records: [], warnings, invalidDurationCount};
   }
 
   const headers = Object.keys(formattedRows[0]);
   const colMap = buildHeaderMap(headers);
 
-  if (!colMap.attendanceDate) {
-    warnings.push(`Aba "${sheetName}": coluna "DATA DE ENTRADA" não encontrada automaticamente.`);
+  if (!colMap.entryDate) {
+    warnings.push(`Aba "${sheetName}": coluna "DATA DA ENTRADA" não encontrada.`);
   }
-  if (!colMap.duration) {
-    warnings.push(`Aba "${sheetName}": coluna "DURAÇÃO" não encontrada automaticamente.`);
+  if (!colMap.closingDate) {
+    warnings.push(`Aba "${sheetName}": coluna "DATA DO ENCERRAMENTO" não encontrada.`);
   }
 
   const records: AttendanceRecord[] = [];
@@ -361,10 +324,8 @@ function parseSheetRows(
       return {fmt: fmtRow[col], raw: rawRow[col]};
     };
 
-    const entryTimeVal = getVal('entryTime');
-    const attDateVal = getVal('attendanceDate');
+    const entryDateVal = getVal('entryDate');
     const closeDateVal = getVal('closingDate');
-    const durationVal = getVal('duration');
     const agentVal = getVal('agent');
     const numVal = getVal('customerNumber');
     const protocolVal = getVal('protocol');
@@ -375,40 +336,35 @@ function parseSheetRows(
 
     // Skip completely blank lines
     const hasAnyContent = [
-      entryTimeVal.fmt,
-      attDateVal.fmt,
-      durationVal.fmt,
+      entryDateVal.fmt,
+      closeDateVal.fmt,
       agentVal.fmt,
       protocolVal.fmt,
     ].some((v) => String(v ?? '').trim() !== '');
 
     if (!hasAnyContent) continue;
 
-    // Parse time (prefer raw if numeric serial, else formatted, then fallback to DATA DA ENTRADA if datetime)
-    const parsedTime =
-      (typeof entryTimeVal.raw === 'number' ? parseTimeOfDay(entryTimeVal.raw) : null) ??
-      parseTimeOfDay(entryTimeVal.fmt) ??
-      (typeof attDateVal.raw === 'number' && attDateVal.raw % 1 !== 0
-        ? parseTimeOfDay(attDateVal.raw)
-        : null) ??
-      parseTimeOfDay(attDateVal.fmt) ??
-      {hour: 0, minute: 0, second: 0, formatted: '00:00:00'};
+    // Parse estritamente manual de "Data da Entrada" e "Data do Encerramento"
+    const startDt = parseBrazilianDateTime(entryDateVal.raw, entryDateVal.fmt);
+    const endDt = parseBrazilianDateTime(closeDateVal.raw, closeDateVal.fmt);
 
-    const parsedAttDate =
-      (typeof attDateVal.raw === 'number' ? parseDateValue(attDateVal.raw) : null) ??
-      parseDateValue(attDateVal.fmt);
+    // Duração = (Data do Encerramento - Data da Entrada).
+    // Se diferença < 0 ou alguma das duas datas estiver vazia/inválida, desconsidera no cálculo do TMA (null).
+    let durationSeconds: number | null = null;
+    let durationFormatted = '-';
 
-    const parsedCloseDate =
-      (typeof closeDateVal.raw === 'number' ? parseDateValue(closeDateVal.raw) : null) ??
-      parseDateValue(closeDateVal.fmt);
-
-    // Parse duration: prefer formatted string when it contains ":" (e.g. "00:05:42"), otherwise raw Excel serial
-    const fmtDurStr = String(durationVal.fmt ?? '').trim();
-    const durationSeconds = fmtDurStr.includes(':')
-      ? parseDurationSeconds(fmtDurStr)
-      : typeof durationVal.raw === 'number'
-        ? parseDurationSeconds(durationVal.raw)
-        : parseDurationSeconds(fmtDurStr);
+    if (startDt && endDt && startDt.hasTime && endDt.hasTime) {
+      const diffSeconds = Math.round((endDt.utcMs - startDt.utcMs) / 1000);
+      if (diffSeconds >= 0) {
+        durationSeconds = diffSeconds;
+        durationFormatted = formatSecondsToClock(diffSeconds);
+      } else {
+        durationFormatted = 'Inválido';
+        invalidDurationCount++;
+      }
+    } else {
+      invalidDurationCount++;
+    }
 
     const agent = String(agentVal.fmt ?? '').trim() || 'Não informado';
     const customerNumber = String(numVal.fmt ?? '').trim() || '-';
@@ -419,15 +375,15 @@ function parseSheetRows(
     const record: AttendanceRecord = {
       id: `${segment}-${i + 1}-${protocol}`,
       segment,
-      entryTimeRaw: String(entryTimeVal.fmt ?? ''),
-      entryHour: parsedTime.hour,
-      entryMinute: parsedTime.minute,
-      entryTimeFormatted: parsedTime.formatted,
-      attendanceDate: parsedAttDate.iso || 'Sem data',
-      attendanceDateDisplay: parsedAttDate.display,
-      closingDateDisplay: parsedCloseDate.display,
+      entryTimeRaw: String(entryDateVal.fmt ?? ''),
+      entryHour: startDt ? startDt.hour : 0,
+      entryMinute: startDt ? startDt.minute : 0,
+      entryTimeFormatted: startDt ? startDt.timeDisplay : '00:00:00',
+      attendanceDate: startDt ? startDt.isoDate : 'Sem data',
+      attendanceDateDisplay: startDt ? startDt.dateDisplay : '-',
+      closingDateDisplay: endDt ? endDt.dateTimeDisplay : String(closeDateVal.fmt ?? '').trim() || '-',
       durationSeconds,
-      durationFormatted: formatSecondsToClock(durationSeconds),
+      durationFormatted,
       agent,
       customerNumber,
       protocol,
@@ -444,7 +400,7 @@ function parseSheetRows(
     records.push(record);
   }
 
-  return {records, warnings};
+  return {records, warnings, invalidDurationCount};
 }
 
 export async function parseSpreadsheetFile(file: File): Promise<ParsedWorkbookResult> {
@@ -476,12 +432,14 @@ export async function parseSpreadsheetFile(file: File): Promise<ParsedWorkbookRe
   const warnings: string[] = [];
   let voiceCount = 0;
   let chatCount = 0;
+  let invalidDurationCount = 0;
 
   if (voiceSheetName && workbook.Sheets[voiceSheetName]) {
     const parsedVoice = parseSheetRows(workbook.Sheets[voiceSheetName], 'voice', voiceSheetName);
     allRecords.push(...parsedVoice.records);
     voiceCount = parsedVoice.records.length;
     warnings.push(...parsedVoice.warnings);
+    invalidDurationCount += parsedVoice.invalidDurationCount;
   }
 
   if (chatSheetName && workbook.Sheets[chatSheetName]) {
@@ -489,6 +447,7 @@ export async function parseSpreadsheetFile(file: File): Promise<ParsedWorkbookRe
     allRecords.push(...parsedChat.records);
     chatCount = parsedChat.records.length;
     warnings.push(...parsedChat.warnings);
+    invalidDurationCount += parsedChat.invalidDurationCount;
   }
 
   if (allRecords.length === 0) {
@@ -507,6 +466,7 @@ export async function parseSpreadsheetFile(file: File): Promise<ParsedWorkbookRe
       chat: chatSheetName,
     },
     warnings,
+    invalidDurationCount,
     isSample: false,
   };
 }
@@ -521,6 +481,13 @@ function mulberry32(seed: number) {
   };
 }
 
+function formatUtcAsBrDateTime(utcMs: number): string {
+  const d = new Date(utcMs);
+  return `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${pad2(
+    d.getUTCHours(),
+  )}:${pad2(d.getUTCMinutes())}:${pad2(d.getUTCSeconds())}`;
+}
+
 function buildSampleRawSheets(): {
   voiceRows: Record<string, string>[];
   chatRows: Record<string, string>[];
@@ -529,11 +496,11 @@ function buildSampleRawSheets(): {
   const pick = <T,>(arr: T[]): T => arr[Math.floor(rand() * arr.length)];
 
   const dates = [
-    {iso: '2026-11-16', br: '16/11/2026'},
-    {iso: '2026-11-17', br: '17/11/2026'},
-    {iso: '2026-11-18', br: '18/11/2026'},
-    {iso: '2026-11-19', br: '19/11/2026'},
-    {iso: '2026-11-20', br: '20/11/2026'},
+    {y: 2026, m: 11, d: 16},
+    {y: 2026, m: 11, d: 17},
+    {y: 2026, m: 11, d: 18},
+    {y: 2026, m: 11, d: 19},
+    {y: 2026, m: 11, d: 20},
   ];
 
   const voiceAgents = [
@@ -559,16 +526,15 @@ function buildSampleRawSheets(): {
   const surveyOptions = ['Sim', 'Sim', 'Sim', 'Não', 'Não'];
   const chatbotOrigins = ['WhatsApp', 'WhatsApp', 'Site do Produto', 'Site do Produto', 'WhatsApp'];
 
-  // Weighted hourly profile simulating realistic morning (10h-11h) and afternoon (14h-16h) peaks
   const hourWeights: {hour: number; weight: number; tmaFactor: number}[] = [
     {hour: 7, weight: 2, tmaFactor: 0.78},
     {hour: 8, weight: 6, tmaFactor: 0.86},
     {hour: 9, weight: 12, tmaFactor: 0.96},
-    {hour: 10, weight: 22, tmaFactor: 1.24}, // Morning peak
+    {hour: 10, weight: 22, tmaFactor: 1.24},
     {hour: 11, weight: 19, tmaFactor: 1.18},
     {hour: 12, weight: 10, tmaFactor: 0.94},
     {hour: 13, weight: 11, tmaFactor: 0.98},
-    {hour: 14, weight: 24, tmaFactor: 1.32}, // Afternoon major peak
+    {hour: 14, weight: 24, tmaFactor: 1.32},
     {hour: 15, weight: 21, tmaFactor: 1.25},
     {hour: 16, weight: 15, tmaFactor: 1.08},
     {hour: 17, weight: 11, tmaFactor: 0.96},
@@ -600,16 +566,15 @@ function buildSampleRawSheets(): {
     const min = Math.floor(rand() * 60);
     const sec = Math.floor(rand() * 60);
     const tmaFactor = tmaFactorByHour.get(hour) ?? 1;
-    const baseDuration = 190 + rand() * 260; // ~3m to ~7.5m
+    const baseDuration = 190 + rand() * 260;
     const durSec = Math.round(baseDuration * tmaFactor);
-    const hDur = Math.floor(durSec / 3600);
-    const mDur = Math.floor((durSec % 3600) / 60);
-    const sDur = durSec % 60;
+
+    const startUtc = Date.UTC(dateObj.y, dateObj.m - 1, dateObj.d, hour, min, sec);
+    const endUtc = startUtc + durSec * 1000;
 
     voiceRows.push({
-      'DATA DE ENTRADA': `${dateObj.br} ${pad2(hour)}:${pad2(min)}:${pad2(sec)}`,
-      'DATA DO ENCERRAMENTO': dateObj.br,
-      DURAÇÃO: `${pad2(hDur)}:${pad2(mDur)}:${pad2(sDur)}`,
+      'DATA DA ENTRADA': formatUtcAsBrDateTime(startUtc),
+      'DATA DO ENCERRAMENTO': formatUtcAsBrDateTime(endUtc),
       ATENDENTE: pick(voiceAgents),
       NÚMERO: formatPhone(),
       PROTOCOLO: `202611${pad2(hour)}${String(1000 + i)}`,
@@ -627,16 +592,15 @@ function buildSampleRawSheets(): {
     const tmaFactor = tmaFactorByHour.get(hour) ?? 1;
     const chatbot = pick(chatbotOrigins);
     const channelFactor = chatbot === 'Site do Produto' ? 0.88 : 1.12;
-    const baseDuration = 280 + rand() * 340; // Chats tend to be slightly longer
+    const baseDuration = 280 + rand() * 340;
     const durSec = Math.round(baseDuration * tmaFactor * channelFactor);
-    const hDur = Math.floor(durSec / 3600);
-    const mDur = Math.floor((durSec % 3600) / 60);
-    const sDur = durSec % 60;
+
+    const startUtc = Date.UTC(dateObj.y, dateObj.m - 1, dateObj.d, hour, min, sec);
+    const endUtc = startUtc + durSec * 1000;
 
     chatRows.push({
-      'DATA DE ENTRADA': `${dateObj.br} ${pad2(hour)}:${pad2(min)}:${pad2(sec)}`,
-      'DATA DO ENCERRAMENTO': dateObj.br,
-      DURAÇÃO: `${pad2(hDur)}:${pad2(mDur)}:${pad2(sDur)}`,
+      'DATA DA ENTRADA': formatUtcAsBrDateTime(startUtc),
+      'DATA DO ENCERRAMENTO': formatUtcAsBrDateTime(endUtc),
       ATENDENTE: pick(chatAgents),
       NÚMERO: formatPhone(),
       PROTOCOLO: `CH2026${pad2(hour)}${String(5000 + i)}`,
@@ -667,6 +631,7 @@ export function generateSampleWorkbookResult(): ParsedWorkbookResult {
     chatCount: parsedChat.records.length,
     detectedSheets: {voice: 'VOICE', chat: 'CHAT'},
     warnings: [],
+    invalidDurationCount: parsedVoice.invalidDurationCount + parsedChat.invalidDurationCount,
     isSample: true,
   };
 }
@@ -678,10 +643,8 @@ export function downloadTemplateWorkbook(): void {
   const wsChat = XLSX.utils.json_to_sheet(chatRows);
 
   wsVoice['!cols'] = [
-    {wch: 20},
-    {wch: 20},
     {wch: 22},
-    {wch: 12},
+    {wch: 22},
     {wch: 22},
     {wch: 18},
     {wch: 18},
@@ -690,10 +653,8 @@ export function downloadTemplateWorkbook(): void {
     {wch: 28},
   ];
   wsChat['!cols'] = [
-    {wch: 20},
-    {wch: 20},
     {wch: 22},
-    {wch: 12},
+    {wch: 22},
     {wch: 22},
     {wch: 18},
     {wch: 18},
@@ -712,9 +673,9 @@ export function exportRecordsWorkbook(records: AttendanceRecord[], fileName = 'r
   const voiceRecords = records
     .filter((r) => r.segment === 'voice')
     .map((r) => ({
-      'DATA DE ENTRADA': `${r.attendanceDateDisplay} ${r.entryTimeFormatted}`,
+      'DATA DA ENTRADA': `${r.attendanceDateDisplay} ${r.entryTimeFormatted}`,
       'DATA DO ENCERRAMENTO': r.closingDateDisplay,
-      DURAÇÃO: r.durationFormatted,
+      'DURAÇÃO CALCULADA': r.durationFormatted,
       ATENDENTE: r.agent,
       NÚMERO: r.customerNumber,
       PROTOCOLO: r.protocol,
@@ -726,9 +687,9 @@ export function exportRecordsWorkbook(records: AttendanceRecord[], fileName = 'r
   const chatRecords = records
     .filter((r) => r.segment === 'chat')
     .map((r) => ({
-      'DATA DE ENTRADA': `${r.attendanceDateDisplay} ${r.entryTimeFormatted}`,
+      'DATA DA ENTRADA': `${r.attendanceDateDisplay} ${r.entryTimeFormatted}`,
       'DATA DO ENCERRAMENTO': r.closingDateDisplay,
-      DURAÇÃO: r.durationFormatted,
+      'DURAÇÃO CALCULADA': r.durationFormatted,
       ATENDENTE: r.agent,
       NÚMERO: r.customerNumber,
       PROTOCOLO: r.protocol,

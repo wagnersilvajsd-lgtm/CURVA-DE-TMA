@@ -1,6 +1,7 @@
 import React, {useMemo, useState} from 'react';
 import {ChevronLeft, ChevronRight, Download, Search} from 'lucide-react';
 import type {AttendanceRecord} from '../types/operations';
+import {formatTmaDecimalMinutes} from '../utils/analytics';
 import {exportRecordsWorkbook} from '../utils/spreadsheet';
 
 interface RecordsTableProps {
@@ -30,9 +31,9 @@ export const RecordsTable: React.FC<RecordsTableProps> = ({records}) => {
 
     return [...list].sort((a, b) => {
       if (sortBy === 'duration') {
-        return sortDir === 'asc'
-          ? a.durationSeconds - b.durationSeconds
-          : b.durationSeconds - a.durationSeconds;
+        const dA = a.durationSeconds ?? -1;
+        const dB = b.durationSeconds ?? -1;
+        return sortDir === 'asc' ? dA - dB : dB - dA;
       }
       const keyA = `${a.attendanceDate} ${a.entryTimeFormatted}`;
       const keyB = `${b.attendanceDate} ${b.entryTimeFormatted}`;
@@ -147,7 +148,16 @@ export const RecordsTable: React.FC<RecordsTableProps> = ({records}) => {
                     {row.closingDateDisplay}
                   </td>
                   <td className="px-4 py-2 text-right font-mono font-medium text-slate-900 whitespace-nowrap">
-                    {row.durationFormatted}
+                    {row.durationSeconds !== null ? (
+                      <>
+                        {row.durationFormatted}{' '}
+                        <span className="text-[10px] font-normal text-slate-500">
+                          ({formatTmaDecimalMinutes(row.durationSeconds)})
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-slate-400">{row.durationFormatted}</span>
+                    )}
                   </td>
                   <td className="max-w-[160px] truncate px-4 py-2 text-slate-900">{row.agent}</td>
                   <td className="px-4 py-2 font-mono text-[11px] text-slate-600 whitespace-nowrap">

@@ -1,6 +1,6 @@
 export type Segment = 'voice' | 'chat';
 export type SegmentFilter = 'all' | 'voice' | 'chat';
-export type ActiveView = 'overview' | 'agents' | 'operator-tma' | 'channels' | 'records';
+export type ActiveView = 'overview' | 'agents' | 'operator-tma' | 'channels' | 'motives' | 'records';
 
 export interface AttendanceRecord {
   id: string;
@@ -11,9 +11,9 @@ export interface AttendanceRecord {
   entryTimeFormatted: string; // HH:mm:ss
   attendanceDate: string; // YYYY-MM-DD
   attendanceDateDisplay: string; // DD/MM/YYYY
-  closingDateDisplay: string; // DD/MM/YYYY
-  durationSeconds: number;
-  durationFormatted: string; // mm:ss or hh:mm:ss
+  closingDateDisplay: string; // DD/MM/YYYY HH:mm:ss
+  durationSeconds: number | null;
+  durationFormatted: string; // mm:ss / hh:mm:ss or '-' / 'Inválido'
   agent: string;
   customerNumber: string;
   protocol: string;
@@ -33,6 +33,7 @@ export interface ParsedWorkbookResult {
     chat?: string;
   };
   warnings: string[];
+  invalidDurationCount: number;
   isSample?: boolean;
 }
 

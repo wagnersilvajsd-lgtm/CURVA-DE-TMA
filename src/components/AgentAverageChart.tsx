@@ -1,7 +1,7 @@
 import React, {useMemo, useState} from 'react';
 import {Search, X} from 'lucide-react';
 import type {AgentMetric, SegmentFilter} from '../types/operations';
-import {formatTma} from '../utils/analytics';
+import {formatTma, formatTmaBoth, formatTmaDecimalMinutes} from '../utils/analytics';
 
 interface AgentAverageChartProps {
   agents: AgentMetric[];
@@ -151,7 +151,7 @@ export const AgentAverageChart: React.FC<AgentAverageChartProps> = ({
                       ? `${teamAvgCallsPerDay.toFixed(1)}/dia`
                       : metricView === 'totalCalls'
                         ? `${teamAvgTotalCalls.toFixed(1)} atend.`
-                        : formatTma(overallTmaSeconds)}
+                        : formatTmaBoth(overallTmaSeconds)}
                   </strong>
                 </span>
                 <span className="hidden sm:inline">TMA · Voice / Chat</span>
@@ -257,8 +257,8 @@ export const AgentAverageChart: React.FC<AgentAverageChartProps> = ({
                     </div>
 
                     {/* Right Metadata */}
-                    <div className="hidden w-44 shrink-0 items-center justify-end gap-3 text-right font-mono text-[11px] text-slate-600 tabular-nums sm:flex">
-                      <span>TMA {formatTma(agent.tmaSeconds)}</span>
+                    <div className="hidden w-56 shrink-0 items-center justify-end gap-2.5 text-right font-mono text-[11px] text-slate-600 tabular-nums sm:flex">
+                      <span>TMA {formatTmaBoth(agent.tmaSeconds)}</span>
                       <span aria-hidden="true" className="text-slate-300">
                         ·
                       </span>
@@ -307,7 +307,10 @@ export const AgentAverageChart: React.FC<AgentAverageChartProps> = ({
                 <div className="rounded-lg border border-slate-200 bg-white p-3">
                   <p className="text-[11px] text-slate-500">TMA Médio</p>
                   <p className="mt-0.5 font-mono text-lg font-semibold text-amber-700">
-                    {formatTma(inspectedAgent.tmaSeconds)}
+                    {formatTma(inspectedAgent.tmaSeconds)}{' '}
+                    <span className="text-xs font-medium text-slate-600">
+                      ({formatTmaDecimalMinutes(inspectedAgent.tmaSeconds)})
+                    </span>
                   </p>
                   <p className="text-[11px] text-slate-500">
                     {inspectedAgent.deltaFromTeamTmaSeconds >= 0 ? '+' : '-'}

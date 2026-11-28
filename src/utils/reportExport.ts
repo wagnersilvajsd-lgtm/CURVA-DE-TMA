@@ -10,7 +10,7 @@ import type {
   SafeBreakWindow,
   SegmentFilter,
 } from '../types/operations';
-import {formatTma} from './analytics';
+import {formatTma, formatTmaBoth, formatTmaDecimalMinutes} from './analytics';
 
 export interface AnalyticalReportPayload {
   sourceFileName: string;
@@ -67,21 +67,21 @@ export function exportAnalyticalReportWorkbook(payload: AnalyticalReportPayload)
     [],
     ['1. INDICADORES GERAIS DO RECORTE', 'Valor', 'Detalhe / Contexto'],
     ['Total de Atendimentos', payload.summary.totalRecords, `${payload.summary.voiceCount} Voice | ${payload.summary.chatCount} Chat`],
-    ['TMA Geral', formatTma(payload.summary.overallTmaSeconds), `Voice: ${formatTma(payload.summary.voiceTmaSeconds)} | Chat: ${formatTma(payload.summary.chatTmaSeconds)}`],
+    ['TMA Geral', formatTmaBoth(payload.summary.overallTmaSeconds), `Voice: ${formatTmaBoth(payload.summary.voiceTmaSeconds)} | Chat: ${formatTmaBoth(payload.summary.chatTmaSeconds)}`],
     ['Atendentes Ativos', payload.summary.activeAgentsCount, `${payload.summary.activeDaysCount} dia(s) coberto(s) por DATA DA ENTRADA`],
     ['Média por Atendente / Dia', Number(payload.summary.teamAvgCallsPerAgentPerDay.toFixed(1)), `Média acumulada por atendente: ${payload.summary.teamAvgCallsPerAgentTotal.toFixed(1)}`],
     [
       'Maior Horário de Pico',
       payload.summary.peakHours[0]?.rangeLabel ?? '-',
       payload.summary.peakHours[0]
-        ? `${payload.summary.peakHours[0].totalCount} atend. (${payload.summary.peakHours[0].sharePercent.toFixed(1)}% do fluxo) | TMA ${formatTma(payload.summary.peakHours[0].tmaSeconds)}`
+        ? `${payload.summary.peakHours[0].totalCount} atend. (${payload.summary.peakHours[0].sharePercent.toFixed(1)}% do fluxo) | TMA ${formatTmaBoth(payload.summary.peakHours[0].tmaSeconds)}`
         : '-',
     ],
     [
       'Horário de Maior TMA',
       payload.summary.highestTmaHour?.rangeLabel ?? '-',
       payload.summary.highestTmaHour
-        ? `TMA ${formatTma(payload.summary.highestTmaHour.tmaSeconds)} (${payload.summary.highestTmaHour.totalCount} atend.)`
+        ? `TMA ${formatTmaBoth(payload.summary.highestTmaHour.tmaSeconds)} (${payload.summary.highestTmaHour.totalCount} atend.)`
         : '-',
     ],
     ['Concentração nos 3 Maiores Picos', `${payload.summary.peakConcentrationPercent.toFixed(1)}%`, `Pressão ${payload.summary.peakVsOffPeakRatio.toFixed(2)}x maior que fora do pico`],
@@ -96,7 +96,7 @@ export function exportAnalyticalReportWorkbook(payload: AnalyticalReportPayload)
       'Principal Origem Chatbot (Chat)',
       payload.chatbotMetrics[0]?.name ?? 'N/A',
       payload.chatbotMetrics[0]
-        ? `${payload.chatbotMetrics[0].count} chats (${payload.chatbotMetrics[0].sharePercent.toFixed(1)}%) | TMA ${formatTma(payload.chatbotMetrics[0].tmaSeconds)}`
+        ? `${payload.chatbotMetrics[0].count} chats (${payload.chatbotMetrics[0].sharePercent.toFixed(1)}%) | TMA ${formatTmaBoth(payload.chatbotMetrics[0].tmaSeconds)}`
         : '-',
     ],
     [],
@@ -188,9 +188,9 @@ export function exportAnalyticalReportWorkbook(payload: AnalyticalReportPayload)
       h.chatCount,
       h.avgVolumePerDay,
       `${h.sharePercent.toFixed(1)}%`,
-      h.totalCount > 0 ? formatTma(h.tmaSeconds) : '00:00',
-      h.voiceCount > 0 ? formatTma(h.voiceTmaSeconds) : '00:00',
-      h.chatCount > 0 ? formatTma(h.chatTmaSeconds) : '00:00',
+      h.totalCount > 0 ? formatTmaBoth(h.tmaSeconds) : '00:00 (0,00 min)',
+      h.voiceCount > 0 ? formatTmaBoth(h.voiceTmaSeconds) : '00:00 (0,00 min)',
+      h.chatCount > 0 ? formatTmaBoth(h.chatTmaSeconds) : '00:00 (0,00 min)',
       h.totalCount > 0 ? `${h.workloadRatio.toFixed(2)}x` : '0.00x',
       h.impactLevel,
       h.observedAgentsAvg,
@@ -270,15 +270,15 @@ export function exportAnalyticalReportWorkbook(payload: AnalyticalReportPayload)
   }
 
   const dailyRows: unknown[][] = [
-    ['Data da Entrada', 'Volume Total', 'Voice', 'Chat', 'TMA Geral', 'TMA Voice', 'TMA Chat', 'Horário de Maior Pico no Dia'],
+    ['Data da Entrada', 'Volume Total', 'Voice', 'Chat', 'TMA Geral (HH:MM / min)', 'TMA Voice', 'TMA Chat', 'Horário de Maior Pico no Dia'],
     ...payload.dailyBuckets.map((d) => [
       d.dateDisplay,
       d.totalCount,
       d.voiceCount,
       d.chatCount,
-      formatTma(d.tmaSeconds),
-      d.voiceCount > 0 ? formatTma(d.voiceTmaSeconds) : '00:00',
-      d.chatCount > 0 ? formatTma(d.chatTmaSeconds) : '00:00',
+      formatTmaBoth(d.tmaSeconds),
+      d.voiceCount > 0 ? formatTmaBoth(d.voiceTmaSeconds) : '00:00 (0,00 min)',
+      d.chatCount > 0 ? formatTmaBoth(d.chatTmaSeconds) : '00:00 (0,00 min)',
       peakHourByDate.get(d.date) ?? '-',
     ]),
   ];
@@ -300,7 +300,8 @@ export function exportAnalyticalReportWorkbook(payload: AnalyticalReportPayload)
       'Média Atend./Dia',
       'Dif. Média vs Equipe',
       'Média Atend./Hora Ativa',
-      'TMA Médio',
+      'TMA Médio (HH:MM)',
+      'TMA Médio (min dec.)',
       'Dif. TMA vs Equipe',
       'TMA Voice',
       'TMA Chat',
@@ -326,9 +327,10 @@ export function exportAnalyticalReportWorkbook(payload: AnalyticalReportPayload)
         `${a.deltaFromTeamAvgCalls >= 0 ? '+' : ''}${a.deltaFromTeamAvgCalls.toFixed(1)}`,
         Number(a.avgCallsPerActiveHour.toFixed(1)),
         formatTma(a.tmaSeconds),
+        formatTmaDecimalMinutes(a.tmaSeconds),
         formatSignedTma(a.deltaFromTeamTmaSeconds),
-        a.voiceCalls > 0 ? formatTma(a.voiceTmaSeconds) : '00:00',
-        a.chatCalls > 0 ? formatTma(a.chatTmaSeconds) : '00:00',
+        a.voiceCalls > 0 ? formatTmaBoth(a.voiceTmaSeconds) : '00:00 (0,00 min)',
+        a.chatCalls > 0 ? formatTmaBoth(a.chatTmaSeconds) : '00:00 (0,00 min)',
         a.surveyRatePercent !== null ? `${a.surveyRatePercent.toFixed(1)}%` : 'N/A',
         a.topQueues[0]?.name ?? '-',
         topHourStr,
@@ -352,7 +354,7 @@ export function exportAnalyticalReportWorkbook(payload: AnalyticalReportPayload)
       q.voiceCount,
       q.chatCount,
       `${q.sharePercent.toFixed(1)}%`,
-      formatTma(q.tmaSeconds),
+      formatTmaBoth(q.tmaSeconds),
     ]),
     [],
     ['2. ORIGEM CHATBOT (SEGMENTO CHAT)'],
@@ -361,7 +363,7 @@ export function exportAnalyticalReportWorkbook(payload: AnalyticalReportPayload)
       c.name,
       c.count,
       `${c.sharePercent.toFixed(1)}%`,
-      formatTma(c.tmaSeconds),
+      formatTmaBoth(c.tmaSeconds),
     ]),
     [],
     ['3. MOTIVO / RESPONSÁVEL PELO DESLIGAMENTO'],
@@ -372,7 +374,7 @@ export function exportAnalyticalReportWorkbook(payload: AnalyticalReportPayload)
       d.voiceCount,
       d.chatCount,
       `${d.sharePercent.toFixed(1)}%`,
-      formatTma(d.tmaSeconds),
+      formatTmaBoth(d.tmaSeconds),
     ]),
     [],
     ['4. TRANSFERÊNCIA PARA PESQUISA (SEGMENTO VOICE)'],
@@ -381,7 +383,7 @@ export function exportAnalyticalReportWorkbook(payload: AnalyticalReportPayload)
       s.name,
       s.count,
       `${s.sharePercent.toFixed(1)}%`,
-      formatTma(s.tmaSeconds),
+      formatTmaBoth(s.tmaSeconds),
     ]),
   ];
 
@@ -395,9 +397,9 @@ export function exportAnalyticalReportWorkbook(payload: AnalyticalReportPayload)
   const voiceRecords = payload.records
     .filter((r) => r.segment === 'voice')
     .map((r) => ({
-      'DATA DE ENTRADA': `${r.attendanceDateDisplay} ${r.entryTimeFormatted}`,
+      'DATA DA ENTRADA': `${r.attendanceDateDisplay} ${r.entryTimeFormatted}`,
       'DATA DO ENCERRAMENTO': r.closingDateDisplay,
-      DURAÇÃO: r.durationFormatted,
+      'DURAÇÃO CALCULADA': r.durationFormatted,
       ATENDENTE: r.agent,
       NÚMERO: r.customerNumber,
       PROTOCOLO: r.protocol,
@@ -409,9 +411,9 @@ export function exportAnalyticalReportWorkbook(payload: AnalyticalReportPayload)
   const chatRecords = payload.records
     .filter((r) => r.segment === 'chat')
     .map((r) => ({
-      'DATA DE ENTRADA': `${r.attendanceDateDisplay} ${r.entryTimeFormatted}`,
+      'DATA DA ENTRADA': `${r.attendanceDateDisplay} ${r.entryTimeFormatted}`,
       'DATA DO ENCERRAMENTO': r.closingDateDisplay,
-      DURAÇÃO: r.durationFormatted,
+      'DURAÇÃO CALCULADA': r.durationFormatted,
       ATENDENTE: r.agent,
       NÚMERO: r.customerNumber,
       PROTOCOLO: r.protocol,

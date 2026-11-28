@@ -10,9 +10,8 @@ interface UploadEmptyStateProps {
 }
 
 const VOICE_COLUMNS = [
-  'DATA DE ENTRADA',
-  'DATA DO ENCERRAMENTO',
-  'DURAÇÃO',
+  'DATA DA ENTRADA (DD/MM/YYYY HH:mm)',
+  'DATA DO ENCERRAMENTO (DD/MM/YYYY HH:mm)',
   'ATENDENTE',
   'NÚMERO (Cliente)',
   'PROTOCOLO',
@@ -22,9 +21,8 @@ const VOICE_COLUMNS = [
 ];
 
 const CHAT_COLUMNS = [
-  'DATA DE ENTRADA',
-  'DATA DO ENCERRAMENTO',
-  'DURAÇÃO',
+  'DATA DA ENTRADA (DD/MM/YYYY HH:mm)',
+  'DATA DO ENCERRAMENTO (DD/MM/YYYY HH:mm)',
   'ATENDENTE',
   'NÚMERO (Cliente)',
   'PROTOCOLO',
@@ -145,7 +143,7 @@ export const UploadEmptyState: React.FC<UploadEmptyStateProps> = ({
             <div>
               <div className="flex items-baseline justify-between border-b border-slate-200 pb-2">
                 <h3 className="font-display text-sm font-semibold text-slate-900">1ª Aba: VOICE</h3>
-                <span className="text-xs text-slate-500">10 colunas</span>
+                <span className="text-xs text-slate-500">{VOICE_COLUMNS.length} colunas</span>
               </div>
               <ul className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs text-slate-600">
                 {VOICE_COLUMNS.map((col, idx) => (
@@ -159,7 +157,7 @@ export const UploadEmptyState: React.FC<UploadEmptyStateProps> = ({
             <div>
               <div className="flex items-baseline justify-between border-b border-slate-200 pb-2">
                 <h3 className="font-display text-sm font-semibold text-slate-900">2ª Aba: CHAT</h3>
-                <span className="text-xs text-slate-500">10 colunas</span>
+                <span className="text-xs text-slate-500">{CHAT_COLUMNS.length} colunas</span>
               </div>
               <ul className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs text-slate-600">
                 {CHAT_COLUMNS.map((col, idx) => (
