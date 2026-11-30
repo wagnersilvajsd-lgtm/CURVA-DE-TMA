@@ -54,7 +54,22 @@ const RA_COLUMN_ALIASES = {
   registration: ['matricula', 'inscricao'],
   clientName: ['cliente', 'nome cliente', 'nome do cliente', 'solicitante'],
   propertyProfile: ['perfil do imovel', 'perfil imovel', 'perfil', 'categoria'],
-  agent: ['atendente', 'operador', 'usuario', 'colaborador'],
+  agent: [
+    'usuario',
+    'usuario abertura',
+    'usuario de abertura',
+    'usuario atendimento',
+    'usuario criacao',
+    'usuario registro',
+    'aberto por',
+    'registrado por',
+    'atendente',
+    'operador',
+    'colaborador',
+    'agente',
+    'responsavel',
+    'login',
+  ],
 } as const;
 
 type RaColKey = keyof typeof RA_COLUMN_ALIASES;
@@ -1144,6 +1159,7 @@ function buildSampleRaRows(): Record<string, string>[] {
       Matricula: '104523-1',
       Cliente: 'MARIA APARECIDA SILVA',
       'Perfil do Imovel': 'Residencial',
+      Usuario: 'Carlos Eduardo',
     },
     {
       Observacao:
@@ -1156,6 +1172,7 @@ function buildSampleRaRows(): Record<string, string>[] {
       Matricula: '220981-4',
       Cliente: 'JOSE CARLOS MEDEIROS',
       'Perfil do Imovel': 'Residencial',
+      Usuario: 'Ana Paula',
     },
     {
       Observacao:
@@ -1168,6 +1185,7 @@ function buildSampleRaRows(): Record<string, string>[] {
       Matricula: '220981-4',
       Cliente: 'JOSE CARLOS MEDEIROS',
       'Perfil do Imovel': 'Residencial',
+      Usuario: 'Fernanda Lima',
     },
     {
       Observacao:
@@ -1180,6 +1198,7 @@ function buildSampleRaRows(): Record<string, string>[] {
       Matricula: '309112-8',
       Cliente: 'FRANCISCO DANTAS',
       'Perfil do Imovel': 'Comercial',
+      Usuario: 'Marcos Vinicius',
     },
     {
       Observacao:
@@ -1192,6 +1211,7 @@ function buildSampleRaRows(): Record<string, string>[] {
       Matricula: '412008-0',
       Cliente: 'ANA BEATRIZ LIMA',
       'Perfil do Imovel': 'Residencial',
+      Usuario: 'Carlos Eduardo',
     },
     {
       Observacao:
@@ -1204,6 +1224,7 @@ function buildSampleRaRows(): Record<string, string>[] {
       Matricula: '519330-2',
       Cliente: 'PEDRO HENRIQUE SOUZA',
       'Perfil do Imovel': 'Residencial',
+      Usuario: 'Marcos Vinicius',
     },
     {
       Observacao:
@@ -1216,6 +1237,7 @@ function buildSampleRaRows(): Record<string, string>[] {
       Matricula: '601245-9',
       Cliente: 'CARLA FERREIRA',
       'Perfil do Imovel': 'Comercial',
+      Usuario: 'Ana Paula',
     },
     {
       Observacao:
@@ -1228,6 +1250,7 @@ function buildSampleRaRows(): Record<string, string>[] {
       Matricula: '702331-5',
       Cliente: 'LUCAS NASCIMENTO',
       'Perfil do Imovel': 'Residencial',
+      Usuario: 'Fernanda Lima',
     },
     {
       Observacao: 'Cliente ligou reclamando e foi orientado.',
@@ -1239,6 +1262,7 @@ function buildSampleRaRows(): Record<string, string>[] {
       Matricula: '815900-3',
       Cliente: 'SANDRA OLIVEIRA',
       'Perfil do Imovel': 'Residencial',
+      Usuario: 'Marcos Vinicius',
     },
     {
       Observacao:
@@ -1251,6 +1275,7 @@ function buildSampleRaRows(): Record<string, string>[] {
       Matricula: '918442-7',
       Cliente: 'ROBERTO ALVES',
       'Perfil do Imovel': 'Público',
+      Usuario: 'Carlos Eduardo',
     },
   ];
 }
@@ -1286,7 +1311,7 @@ export function generateSampleRaWorkbook(
       closingDateDisplay: endDt ? endDt.dateTimeDisplay : row['Data de Encerramento'],
       closingUtcMs: endDt ? endDt.utcMs : null,
       status: row.Situacao,
-      agent: 'Exemplo',
+      agent: row.Usuario || 'Não informado',
       elapsedDays: null,
       slaLimitDays: null,
       isOverdue: false,
@@ -1318,6 +1343,7 @@ export function downloadRaTemplateWorkbook(): void {
     {wch: 14},
     {wch: 24},
     {wch: 18},
+    {wch: 22},
   ];
   XLSX.utils.book_append_sheet(wb, ws, 'Motivos_RA');
   XLSX.writeFile(wb, 'modelo_auditoria_ra_motivos.xlsx');
@@ -1504,6 +1530,7 @@ export function exportRaAuditReport(
 
   const auditRows = records.map((r) => ({
     'Numero do RA': r.raNumber,
+    'Usuario / Operador': r.agent,
     Matricula: r.registration,
     Cliente: r.clientName,
     'Perfil do Imovel': r.propertyProfile,
@@ -1528,6 +1555,7 @@ export function exportRaAuditReport(
   const auditSheet = XLSX.utils.json_to_sheet(auditRows);
   auditSheet['!cols'] = [
     {wch: 16},
+    {wch: 22},
     {wch: 14},
     {wch: 24},
     {wch: 16},

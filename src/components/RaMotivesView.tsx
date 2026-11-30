@@ -80,6 +80,7 @@ const EXPECTED_RA_COLUMNS = [
   'Matricula',
   'Cliente',
   'Perfil do Imovel',
+  'Usuario (Operador / Atendente)',
 ];
 
 const PAGE_SIZE = 20;
@@ -170,6 +171,7 @@ export const RaMotivesView: React.FC<RaMotivesViewProps> = ({
 
   // Audit Filters
   const [selectedSpec, setSelectedSpec] = useState<string>('all');
+  const [selectedAgent, setSelectedAgent] = useState<string>('all');
   const [auditFilter, setAuditFilter] = useState<AuditFilter>('all');
   const [dateStart, setDateStart] = useState<string>('');
   const [dateEnd, setDateEnd] = useState<string>('');
@@ -198,6 +200,7 @@ export const RaMotivesView: React.FC<RaMotivesViewProps> = ({
 
   const resetFilters = () => {
     setSelectedSpec('all');
+    setSelectedAgent('all');
     setAuditFilter('all');
     setDateStart('');
     setDateEnd('');
@@ -334,11 +337,67 @@ export const RaMotivesView: React.FC<RaMotivesViewProps> = ({
     setParamMessage('Parâmetros originais do PDF restaurados (10 scripts oficiais).');
   };
 
-  // Date & search base records
-  const dateAndQueryScoped = useMemo(() => {
+  // Resolve agent from R.A. sheet or direct TMA match (protocol / phone+date) when sheet omits Usuario
+  const resolvedRecords = useMemo(() => {
     if (!raWorkbook) return [];
+    if (tmaRecords.length === 0) return raWorkbook.records;
+
+    const needsFallback = raWorkbook.records.some(
+      (r) => !r.agent || r.agent === 'Não informado' || r.agent === 'Exemplo',
+    );
+    if (!needsFallback) return raWorkbook.records;
+
+    const agentByProtocol = new Map<string, string>();
+    const agentByPhoneAndDate = new Map<string, string>();
+    const agentByPhone = new Map<string, string>();
+
+    for (const t of tmaRecords) {
+      if (!t.agent || t.agent === 'Não informado') continue;
+      const proto = String(t.protocol ?? '').replace(/\W/g, '').toUpperCase();
+      if (proto && proto !== '-' && proto.length >= 4 && !agentByProtocol.has(proto)) {
+        agentByProtocol.set(proto, t.agent);
+      }
+      const phoneMatches = String(t.customerNumber ?? '').match(/(?:\d[\s\-\(\)\.]*){8,13}/g) ?? [];
+      for (const m of phoneMatches) {
+        const digits = m.replace(/\D/g, '');
+        if (digits.length >= 8 && digits.length <= 13) {
+          const tail = digits.slice(-8);
+          if (!agentByPhone.has(tail)) agentByPhone.set(tail, t.agent);
+          if (t.attendanceDate && t.attendanceDate !== 'Sem data') {
+            const key = `${tail}|${t.attendanceDate}`;
+            if (!agentByPhoneAndDate.has(key)) agentByPhoneAndDate.set(key, t.agent);
+          }
+        }
+      }
+    }
+
+    return raWorkbook.records.map((r) => {
+      if (r.agent && r.agent !== 'Não informado' && r.agent !== 'Exemplo') return r;
+      const raProto = r.raNumber.replace(/\W/g, '').toUpperCase();
+      let matched = raProto ? agentByProtocol.get(raProto) : undefined;
+      if (!matched) {
+        const obsPhones = r.observation.match(/(?:\d[\s\-\(\)\.]*){8,13}/g) ?? [];
+        for (const m of obsPhones) {
+          const digits = m.replace(/\D/g, '');
+          if (digits.length >= 8 && digits.length <= 13) {
+            const tail = digits.slice(-8);
+            matched =
+              (r.attendanceDateIso && r.attendanceDateIso !== 'Sem data'
+                ? agentByPhoneAndDate.get(`${tail}|${r.attendanceDateIso}`)
+                : undefined) ?? agentByPhone.get(tail);
+            if (matched) break;
+          }
+        }
+      }
+      return matched ? {...r, agent: matched} : r;
+    });
+  }, [raWorkbook, tmaRecords]);
+
+  // Date, user & search base records
+  const dateAndQueryScoped = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return raWorkbook.records.filter((r) => {
+    return resolvedRecords.filter((r) => {
+      if (selectedAgent !== 'all' && r.agent !== selectedAgent) return false;
       if (dateStart || dateEnd) {
         if (!r.attendanceDateIso || r.attendanceDateIso === 'Sem data') return false;
         if (dateStart && r.attendanceDateIso < dateStart) return false;
@@ -347,6 +406,7 @@ export const RaMotivesView: React.FC<RaMotivesViewProps> = ({
       if (q) {
         const hit =
           r.raNumber.toLowerCase().includes(q) ||
+          r.agent.toLowerCase().includes(q) ||
           r.registration.toLowerCase().includes(q) ||
           r.clientName.toLowerCase().includes(q) ||
           r.specification.toLowerCase().includes(q) ||
@@ -356,16 +416,33 @@ export const RaMotivesView: React.FC<RaMotivesViewProps> = ({
       }
       return true;
     });
-  }, [raWorkbook, dateStart, dateEnd, query]);
+  }, [resolvedRecords, selectedAgent, dateStart, dateEnd, query]);
 
   const specOptions = useMemo(() => {
-    if (!raWorkbook) return [];
     const set = new Set<string>();
-    for (const r of raWorkbook.records) {
+    for (const r of resolvedRecords) {
       if (r.specification) set.add(r.specification);
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  }, [raWorkbook]);
+  }, [resolvedRecords]);
+
+  const agentOptions = useMemo(() => {
+    const map = new Map<string, {count: number; errorCount: number}>();
+    for (const r of resolvedRecords) {
+      const name = r.agent || 'Não informado';
+      const cur = map.get(name) ?? {count: 0, errorCount: 0};
+      cur.count += 1;
+      if (!r.isCompliant) cur.errorCount += 1;
+      map.set(name, cur);
+    }
+    return Array.from(map.entries())
+      .map(([name, info]) => ({name, ...info}))
+      .sort((a, b) => {
+        if (a.name === 'Não informado') return 1;
+        if (b.name === 'Não informado') return -1;
+        return a.name.localeCompare(b.name, 'pt-BR');
+      });
+  }, [resolvedRecords]);
 
   const motives = useMemo(() => computeRaMotiveMetrics(dateAndQueryScoped), [dateAndQueryScoped]);
 
@@ -1278,6 +1355,7 @@ export const RaMotivesView: React.FC<RaMotivesViewProps> = ({
                 </p>
               </div>
               {(selectedSpec !== 'all' ||
+                selectedAgent !== 'all' ||
                 auditFilter !== 'all' ||
                 dateStart !== '' ||
                 dateEnd !== '' ||
@@ -1374,12 +1452,30 @@ export const RaMotivesView: React.FC<RaMotivesViewProps> = ({
                   setSelectedSpec(e.target.value);
                   setPage(1);
                 }}
-                className="max-w-[260px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
+                className="max-w-[240px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
               >
                 <option value="all">Todas as especificações ({specOptions.length})</option>
                 {specOptions.map((s) => (
                   <option key={s} value={s}>
                     {s}
+                  </option>
+                ))}
+              </select>
+
+              {/* User / Operator Filter */}
+              <select
+                aria-label="Filtrar por Usuário (Operador)"
+                value={selectedAgent}
+                onChange={(e) => {
+                  setSelectedAgent(e.target.value);
+                  setPage(1);
+                }}
+                className="max-w-[230px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
+              >
+                <option value="all">Todos os usuários ({agentOptions.length})</option>
+                {agentOptions.map((u) => (
+                  <option key={u.name} value={u.name}>
+                    {u.name} ({u.count})
                   </option>
                 ))}
               </select>
@@ -1424,7 +1520,7 @@ export const RaMotivesView: React.FC<RaMotivesViewProps> = ({
                     setQuery(e.target.value);
                     setPage(1);
                   }}
-                  placeholder="RA, matrícula, cliente ou relato..."
+                  placeholder="RA, usuário, matrícula ou relato..."
                   className="w-56 rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
                 />
               </div>
@@ -1587,6 +1683,58 @@ export const RaMotivesView: React.FC<RaMotivesViewProps> = ({
               </div>
 
               <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+                <div className="flex items-baseline justify-between border-b border-slate-200 pb-3">
+                  <div>
+                    <h3 className="font-display text-base font-semibold text-slate-900">
+                      R.A.s por Usuário / Operador
+                    </h3>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Clique em um usuário para filtrar as R.A.s abertas por ele
+                    </p>
+                  </div>
+                  {selectedAgent !== 'all' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedAgent('all');
+                        setPage(1);
+                      }}
+                      className="text-xs font-medium text-blue-700 hover:underline whitespace-nowrap cursor-pointer"
+                    >
+                      Mostrar todos
+                    </button>
+                  )}
+                </div>
+
+                <div className="mt-3 max-h-56 divide-y divide-slate-100 overflow-y-auto text-xs tabular-nums">
+                  {agentOptions.map((u) => {
+                    const isSelected = selectedAgent === u.name;
+                    return (
+                      <button
+                        key={u.name}
+                        type="button"
+                        onClick={() => {
+                          setSelectedAgent(isSelected ? 'all' : u.name);
+                          setPage(1);
+                        }}
+                        className={`flex w-full items-center justify-between px-2 py-2 text-left transition-colors cursor-pointer ${
+                          isSelected ? 'bg-blue-50/70 text-blue-800' : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <span className="truncate font-medium text-slate-800">{u.name}</span>
+                        <span className="shrink-0 font-mono text-slate-700">
+                          {u.count} R.A.(s) ·{' '}
+                          <span className={u.errorCount > 0 ? 'font-semibold text-amber-700' : 'text-teal-700'}>
+                            {u.errorCount} erro(s)
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
                 <div className="border-b border-slate-200 pb-3">
                   <h3 className="font-display text-base font-semibold text-slate-900">
                     Perfil do Imóvel
@@ -1628,7 +1776,7 @@ export const RaMotivesView: React.FC<RaMotivesViewProps> = ({
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
                     <th className="px-4 py-3 whitespace-nowrap">Status</th>
-                    <th className="px-4 py-3 whitespace-nowrap">RA / Matrícula</th>
+                    <th className="px-4 py-3 whitespace-nowrap">RA / Matrícula / Usuário</th>
                     <th className="px-4 py-3 whitespace-nowrap">Atend. · Encerr. / Prazo</th>
                     <th className="px-4 py-3 whitespace-nowrap">Especificação Aberta</th>
                     <th className="px-4 py-3">Observação (Descrição do Contato)</th>
@@ -1680,7 +1828,10 @@ export const RaMotivesView: React.FC<RaMotivesViewProps> = ({
                           <div className={row.isDuplicateRegistration ? 'font-semibold text-blue-700' : 'text-slate-500'}>
                             Mat: {row.registration}
                           </div>
-                          <div className="max-w-[140px] truncate font-sans text-slate-600">{row.clientName}</div>
+                          <div className="max-w-[155px] truncate font-sans text-slate-700" title={row.agent}>
+                            Op: {row.agent}
+                          </div>
+                          <div className="max-w-[155px] truncate font-sans text-slate-500">{row.clientName}</div>
                         </td>
                         <td className="px-4 py-3 font-mono text-[11px] text-slate-700 whitespace-nowrap tabular-nums">
                           <div>{row.attendanceDateDisplay}</div>
