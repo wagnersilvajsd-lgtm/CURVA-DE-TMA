@@ -69,7 +69,7 @@ export const AgentAverageChart: React.FC<AgentAverageChartProps> = ({
   );
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+    <div className="rounded-xl border border-slate-200/90 bg-white/95 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-6">
       <div className="flex flex-col gap-4 border-b border-slate-200 pb-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h2 className="font-display text-base font-semibold text-slate-900">
@@ -89,7 +89,7 @@ export const AgentAverageChart: React.FC<AgentAverageChartProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Buscar atendente..."
-                className="w-44 rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
+                className="w-44 rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#006875] focus:bg-white focus:outline-none"
               />
             </div>
           )}
@@ -181,7 +181,7 @@ export const AgentAverageChart: React.FC<AgentAverageChartProps> = ({
                       ? 'bg-amber-300'
                       : 'bg-slate-300'
                     : isAboveAvg
-                      ? 'bg-blue-300'
+                      ? 'bg-[#66b8c2]'
                       : 'bg-slate-300';
 
                 const voiceShare = agent.totalCalls > 0 ? (agent.voiceCalls / agent.totalCalls) * 100 : 0;
@@ -193,7 +193,7 @@ export const AgentAverageChart: React.FC<AgentAverageChartProps> = ({
                     onClick={() => onSelectAgent(isSelected ? null : agent.agent)}
                     className={`group flex w-full flex-col gap-1.5 rounded-lg border px-3 py-2.5 text-left transition-colors sm:flex-row sm:items-center sm:gap-4 cursor-pointer ${
                       isSelected
-                        ? 'border-blue-500 bg-blue-50/40'
+                        ? 'border-[#006875] bg-[#eef6f7]/70'
                         : 'border-slate-100 bg-slate-50/50 hover:border-slate-300 hover:bg-slate-50'
                     }`}
                   >
@@ -216,12 +216,12 @@ export const AgentAverageChart: React.FC<AgentAverageChartProps> = ({
                           style={{width: `${pct}%`}}
                         >
                           <div
-                            className="h-full bg-blue-300"
+                            className="h-full bg-sky-300"
                             style={{width: `${voiceShare}%`}}
                             title={`Voice: ${agent.voiceCalls}`}
                           />
                           <div
-                            className="h-full bg-teal-300"
+                            className="h-full bg-[#4db6ac]"
                             style={{width: `${100 - voiceShare}%`}}
                             title={`Chat: ${agent.chatCalls}`}
                           />
@@ -353,7 +353,7 @@ export const AgentAverageChart: React.FC<AgentAverageChartProps> = ({
                       <div key={hour} className="flex flex-1 flex-col items-center gap-1">
                         <div className="flex h-11 w-full items-end">
                           <div
-                            className={`w-full rounded-t-xs ${vol > 0 ? 'bg-blue-400' : 'bg-slate-100'}`}
+                            className={`w-full rounded-t-xs ${vol > 0 ? 'bg-[#007b8a]' : 'bg-slate-100'}`}
                             style={{height: `${Math.max(vol > 0 ? 12 : 4, hPct)}%`}}
                             title={`${String(hour).padStart(2, '0')}h: ${vol} atendimentos`}
                           />

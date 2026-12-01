@@ -177,7 +177,7 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Dedicated Filter Bar: Operador + Período */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+      <div className="rounded-xl border border-slate-200/90 bg-white/95 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h2 className="font-display text-base font-semibold text-slate-900">
@@ -204,7 +204,7 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
                   onSelectOperator(e.target.value);
                   setSelectedHour(null);
                 }}
-                className="min-w-[210px] max-w-[260px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-blue-600 focus:bg-white focus:outline-none"
+                className="min-w-[210px] max-w-[260px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 focus:border-[#006875] focus:bg-white focus:outline-none"
               >
                 <option value="all">Todos os operadores ({availableOperators.length})</option>
                 {availableOperators.map((op) => (
@@ -279,14 +279,14 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
               }}
               className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-default ${
                 effectiveChannel === 'all'
-                  ? 'border-slate-900 bg-slate-900 text-white'
+                  ? 'border-[#006875] bg-[#006875] text-white'
                   : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-45'
               }`}
             >
               <span>Consolidado (Voice + Chat)</span>
               <span
                 className={`font-mono text-[11px] tabular-nums ${
-                  effectiveChannel === 'all' ? 'text-slate-200' : 'text-slate-500'
+                  effectiveChannel === 'all' ? 'text-[#cde5e8]' : 'text-slate-500'
                 }`}
               >
                 {channelCounts.all}
@@ -304,7 +304,7 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
               }}
               className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-default ${
                 effectiveChannel === 'voice'
-                  ? 'border-blue-600 bg-blue-50 text-blue-800'
+                  ? 'border-sky-600 bg-sky-50 text-sky-800'
                   : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-45'
               }`}
             >
@@ -326,7 +326,7 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
               }}
               className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-default ${
                 effectiveChannel === 'chat'
-                  ? 'border-teal-600 bg-teal-50 text-teal-800'
+                  ? 'border-[#006875] bg-[#eef6f7] text-[#006875]'
                   : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-45'
               }`}
             >
@@ -346,7 +346,7 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
 
       {/* KPI Strip for Selected Operator / Period / Channel Tab */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="rounded-xl border border-slate-200/90 border-t-2 border-t-[#006875] bg-white/95 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <p className="text-xs font-medium text-slate-500">
             {selectedOperator === 'all'
               ? `TMA Médio (${channelLabel})`
@@ -367,7 +367,7 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="rounded-xl border border-slate-200/90 border-t-2 border-t-sky-600 bg-white/95 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <p className="text-xs font-medium text-slate-500">Atendimentos ({channelLabel})</p>
           <p className="mt-1.5 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
             {summaryStats.total}
@@ -379,7 +379,7 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="rounded-xl border border-slate-200/90 border-t-2 border-t-amber-500 bg-white/95 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <p className="text-xs font-medium text-slate-500">
             {selectedOperator === 'all' ? `Maior TMA (${channelLabel})` : 'Diferença vs Equipe'}
           </p>
@@ -399,7 +399,7 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="rounded-xl border border-slate-200/90 border-t-2 border-t-emerald-600 bg-white/95 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <p className="text-xs font-medium text-slate-500">
             {selectedOperator === 'all' ? `Menor TMA (${channelLabel})` : 'Média Diária no Canal'}
           </p>
@@ -429,7 +429,7 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
       {/* Mode 1: All Operators TMA Ranking + Analytical Table */}
       {selectedOperator === 'all' ? (
         <>
-          <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+          <div className="rounded-xl border border-slate-200/90 bg-white/95 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-6">
             <div className="flex flex-col gap-4 border-b border-slate-200 pb-4 lg:flex-row lg:items-center lg:justify-between">
               <div>
                 <h3 className="font-display text-base font-semibold text-slate-900">
@@ -448,7 +448,7 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Buscar operador..."
-                    className="w-44 rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
+                    className="w-44 rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#006875] focus:bg-white focus:outline-none"
                   />
                 </div>
 
@@ -492,10 +492,10 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
                     effectiveChannel === 'chat'
                       ? aboveAvg
                         ? 'bg-amber-300'
-                        : 'bg-teal-300'
+                        : 'bg-[#4db6ac]'
                       : aboveAvg
                         ? 'bg-amber-300'
-                        : 'bg-blue-300';
+                        : 'bg-[#66b8c2]';
 
                   return (
                     <button
@@ -563,7 +563,7 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
           </div>
 
           {/* Complete Tabular Summary per Operator */}
-          <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+          <div className="rounded-xl border border-slate-200/90 bg-white/95 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-6">
             <div className="border-b border-slate-200 pb-3">
               <h3 className="font-display text-base font-semibold text-slate-900">
                 Tabela de TMA por Operador — {channelLabel}
@@ -647,7 +647,7 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
                         </td>
                         <td
                           className={`py-2 pl-2 text-right font-mono font-medium ${
-                            agent.deltaFromTeamTmaSeconds > 0 ? 'text-amber-700' : 'text-teal-700'
+                            agent.deltaFromTeamTmaSeconds > 0 ? 'text-amber-700' : 'text-emerald-700'
                           }`}
                         >
                           {agent.deltaFromTeamTmaSeconds >= 0 ? '+' : '-'}
@@ -664,9 +664,9 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
       ) : (
         /* Mode 2: Specific Operator Selected */
         <>
-          <div className="flex items-center justify-between rounded-xl border border-blue-200 bg-blue-50/40 px-4 py-3 text-xs">
+          <div className="flex items-center justify-between rounded-xl border border-[#cde5e8] bg-[#eef6f7]/80 px-4 py-3 text-xs">
             <div className="flex items-center gap-2 text-slate-800">
-              <UserCheck className="h-4 w-4 text-blue-700" />
+              <UserCheck className="h-4 w-4 text-[#006875]" />
               <span>
                 Exibindo curva ({channelLabel}) de{' '}
                 <strong className="font-semibold text-slate-900">{selectedOperator}</strong>
@@ -678,7 +678,7 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
                 onSelectOperator('all');
                 setSelectedHour(null);
               }}
-              className="font-medium text-blue-700 hover:underline cursor-pointer whitespace-nowrap"
+              className="font-semibold text-[#006875] hover:underline cursor-pointer whitespace-nowrap"
             >
               Ver todos os operadores
             </button>
@@ -696,7 +696,7 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Daily breakdown for this operator */}
-            <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-7">
+            <div className="rounded-xl border border-slate-200/90 bg-white/95 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-6 lg:col-span-7">
               <div className="border-b border-slate-200 pb-3">
                 <h3 className="font-display text-base font-semibold text-slate-900">
                   TMA Diário — {selectedOperator} ({channelLabel})
@@ -765,7 +765,7 @@ export const OperatorTmaView: React.FC<OperatorTmaViewProps> = ({
             </div>
 
             {/* Queues, Chatbot Origin / Survey & Disconnects for selected operator */}
-            <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-5">
+            <div className="rounded-xl border border-slate-200/90 bg-white/95 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-6 lg:col-span-5">
               <div className="border-b border-slate-200 pb-3">
                 <h3 className="font-display text-base font-semibold text-slate-900">
                   O que foi atendido — {channelLabel}

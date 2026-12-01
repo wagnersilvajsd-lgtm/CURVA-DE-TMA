@@ -9,17 +9,22 @@ import {
   Menu,
   RotateCcw,
   Table2,
+  ThumbsUp,
+  TrendingUp,
   Upload,
   Users,
   X,
 } from 'lucide-react';
+import continuousImprovementBg from './assets/images/continuous_improvement_bg_1796148179582.jpg';
 import {AgentAverageChart} from './components/AgentAverageChart';
 import {ChannelQueueBreakdown} from './components/ChannelQueueBreakdown';
+import {NpsView} from './components/NpsView';
 import {OperatorTmaView} from './components/OperatorTmaView';
 import {RaMotivesView} from './components/RaMotivesView';
 import {RecordsTable} from './components/RecordsTable';
 import {TmaPeakChart} from './components/TmaPeakChart';
 import {UploadEmptyState} from './components/UploadEmptyState';
+import type {NpsChatParsedWorkbook, NpsVoiceParsedWorkbook} from './types/nps';
 import type {ActiveView, ParsedWorkbookResult, SegmentFilter} from './types/operations';
 import type {RaParsedWorkbook} from './types/ra';
 import {
@@ -46,6 +51,7 @@ const NAV_ITEMS: {id: ActiveView; label: string; icon: React.ComponentType<{clas
   {id: 'operator-tma', label: 'TMA por Operador', icon: Clock},
   {id: 'channels', label: 'Filas e Canais', icon: Layers},
   {id: 'motives', label: 'Motivos e Auditoria R.A.', icon: ClipboardCheck},
+  {id: 'nps', label: 'NPS Chat & Voice', icon: ThumbsUp},
   {id: 'records', label: 'Registros da Planilha', icon: Table2},
 ];
 
@@ -54,6 +60,8 @@ export default function App() {
 
   const [workbook, setWorkbook] = useState<ParsedWorkbookResult | null>(null);
   const [raWorkbook, setRaWorkbook] = useState<RaParsedWorkbook | null>(null);
+  const [npsChatWorkbook, setNpsChatWorkbook] = useState<NpsChatParsedWorkbook | null>(null);
+  const [npsVoiceWorkbook, setNpsVoiceWorkbook] = useState<NpsVoiceParsedWorkbook | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<ActiveView>('overview');
@@ -275,7 +283,21 @@ export default function App() {
   const activeNavLabel = NAV_ITEMS.find((n) => n.id === activeView)?.label ?? 'Painel';
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 lg:flex">
+    <div className="relative min-h-screen bg-[#f5f8f9] text-slate-900 lg:flex">
+      {/* Subtle Continuous Improvement Background Layer */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#f5f8f9]"
+      >
+        <img
+          src={continuousImprovementBg}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="h-full w-full object-cover opacity-[0.08] saturate-75"
+        />
+        <div className="absolute inset-0 bg-gradient-to-br from-[#f5f8f9]/70 via-[#f5f8f9]/40 to-[#eef6f7]/60" />
+      </div>
+
       {/* Hidden global file input */}
       <input
         ref={fileInputRef}
@@ -299,14 +321,19 @@ export default function App() {
 
       {/* Sidebar Navigation (240px) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-slate-200 bg-white transition-transform duration-150 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-slate-200/85 bg-white/95 backdrop-blur-xs transition-transform duration-150 lg:static lg:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex h-15 items-center justify-between border-b border-slate-200 px-5">
-          <span className="font-display text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
-            Monitor de TMA
-          </span>
+        <div className="flex h-16 items-center justify-between border-b border-slate-200/85 px-4">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#cde5e8] bg-[#eef6f7] text-[#006875]">
+              <TrendingUp className="h-4 w-4" />
+            </div>
+            <span className="font-display text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap truncate">
+              Monitor de TMA
+            </span>
+          </div>
           <button
             type="button"
             onClick={() => setMobileMenuOpen(false)}
@@ -321,7 +348,7 @@ export default function App() {
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeView === item.id;
-            const isDisabled = !workbook && item.id !== 'motives';
+            const isDisabled = !workbook && item.id !== 'motives' && item.id !== 'nps';
             return (
               <button
                 key={item.id}
@@ -332,8 +359,8 @@ export default function App() {
                   setMobileMenuOpen(false);
                 }}
                 className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
-                  isActive && (workbook || item.id === 'motives')
-                    ? 'bg-slate-100 text-blue-700'
+                  isActive && (workbook || item.id === 'motives' || item.id === 'nps')
+                    ? 'bg-[#eef6f7] text-[#006875] font-semibold'
                     : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                 }`}
               >
@@ -345,11 +372,11 @@ export default function App() {
         </nav>
 
         {/* Loaded Spreadsheet Summary in Sidebar Footer */}
-        <div className="border-t border-slate-200 p-4 text-xs">
+        <div className="border-t border-slate-200/85 p-4 text-xs">
           {workbook ? (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <div className="flex items-start gap-2 text-slate-700">
-                <FileSpreadsheet className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
+                <FileSpreadsheet className="mt-0.5 h-4 w-4 shrink-0 text-[#006875]" />
                 <div className="min-w-0">
                   <p className="truncate font-medium text-slate-900" title={workbook.fileName}>
                     {workbook.fileName}
@@ -367,7 +394,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleClearWorkbook}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 cursor-pointer"
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>Trocar Planilha</span>
@@ -382,9 +409,9 @@ export default function App() {
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
         {/* Top Bar Contract */}
-        <header className="flex h-15 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 sm:px-6">
+        <header className="flex h-16 items-center justify-between gap-4 border-b border-slate-200/85 bg-white/95 px-4 backdrop-blur-xs sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -402,7 +429,9 @@ export default function App() {
                 /
               </span>
               <span className="truncate font-display font-semibold text-slate-900">
-                {workbook || activeView === 'motives' ? activeNavLabel : 'Importação de Planilha'}
+                {workbook || activeView === 'motives' || activeView === 'nps'
+                  ? activeNavLabel
+                  : 'Visão Geral'}
               </span>
             </div>
           </div>
@@ -414,7 +443,7 @@ export default function App() {
                 onClick={handleExportFullReport}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Download className="h-3.5 w-3.5 text-blue-700" />
+                <Download className="h-3.5 w-3.5 text-[#006875]" />
                 <span>Relatório Completo (.xlsx)</span>
               </button>
             ) : (
@@ -423,7 +452,7 @@ export default function App() {
                 onClick={downloadTemplateWorkbook}
                 className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <Download className="h-3.5 w-3.5" />
+                <Download className="h-3.5 w-3.5 text-[#006875]" />
                 <span>Baixar Modelo</span>
               </button>
             )}
@@ -432,7 +461,7 @@ export default function App() {
               type="button"
               disabled={isLoading}
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-800 disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#006875] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#005560] disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Upload className="h-3.5 w-3.5" />
               <span>{workbook ? 'Nova Planilha' : 'Carregar Planilha'}</span>
@@ -449,16 +478,63 @@ export default function App() {
                 onChangeWorkbook={setRaWorkbook}
                 tmaRecords={workbook?.records ?? []}
               />
+            ) : activeView === 'nps' ? (
+              <NpsView
+                chatWorkbook={npsChatWorkbook}
+                onChangeChatWorkbook={setNpsChatWorkbook}
+                voiceWorkbook={npsVoiceWorkbook}
+                onChangeVoiceWorkbook={setNpsVoiceWorkbook}
+              />
             ) : !workbook ? (
               <UploadEmptyState
                 onFileSelected={handleFileUpload}
                 onDownloadTemplate={downloadTemplateWorkbook}
                 onLoadSample={handleLoadSample}
+                onOpenMotives={() => setActiveView('motives')}
+                onOpenNps={() => setActiveView('nps')}
                 isLoading={isLoading}
                 errorMessage={errorMessage}
               />
             ) : (
               <div className="space-y-6">
+                {/* Executive Summary Header Banner */}
+                <section className="rounded-2xl border border-slate-200/90 bg-white/95 px-6 py-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                  <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#006875]">
+                        Painel de Eficiência Operacional · Voice &amp; Chat
+                      </p>
+                      <h1 className="mt-1 font-display text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+                        {activeNavLabel}
+                      </h1>
+                      <p className="mt-1 truncate text-xs text-slate-600 tabular-nums">
+                        Base carregada: <strong className="font-semibold text-slate-800">{workbook.fileName}</strong>{' '}
+                        · Apuração exata entre Data da Entrada e Data do Encerramento
+                      </p>
+                    </div>
+
+                    <div className="flex items-center divide-x divide-slate-200/90 tabular-nums shrink-0">
+                      <div className="pr-5">
+                        <p className="text-[11px] font-medium text-slate-500">Atendimentos</p>
+                        <p className="mt-0.5 font-mono text-xl font-bold text-slate-900">
+                          {summary.totalRecords}
+                        </p>
+                      </div>
+                      <div className="px-5">
+                        <p className="text-[11px] font-medium text-slate-500">Atendentes</p>
+                        <p className="mt-0.5 font-mono text-xl font-bold text-slate-900">
+                          {summary.activeAgentsCount}
+                        </p>
+                      </div>
+                      <div className="pl-5">
+                        <p className="text-[11px] font-medium text-slate-500">TMA Geral</p>
+                        <p className="mt-0.5 font-mono text-xl font-bold text-[#006875]">
+                          {formatTma(summary.overallTmaSeconds)}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </section>
                 {/* Warnings from parser if any column header was unusual or invalid durations skipped from TMA */}
                 {(workbook.warnings.length > 0 || workbook.invalidDurationCount > 0) && (
                   <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
@@ -477,7 +553,7 @@ export default function App() {
                 )}
 
                 {/* Workspace Toolbar: Segment Switcher + Operational Filters */}
-                <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3.5 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex flex-col gap-3 rounded-xl border border-slate-200/90 bg-white/95 p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:flex-row lg:items-center lg:justify-between">
                   <div className="flex flex-wrap items-center gap-3">
                     {/* Segment Switcher */}
                     <div className="inline-flex items-center rounded-lg bg-slate-100 p-1">
@@ -503,7 +579,7 @@ export default function App() {
                         }}
                         className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           segmentFilter === 'voice'
-                            ? 'bg-white text-blue-700 shadow-xs'
+                            ? 'bg-white text-sky-700 shadow-xs'
                             : 'text-slate-600 hover:text-slate-900'
                         }`}
                       >
@@ -514,7 +590,7 @@ export default function App() {
                         onClick={() => setSegmentFilter('chat')}
                         className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           segmentFilter === 'chat'
-                            ? 'bg-white text-teal-700 shadow-xs'
+                            ? 'bg-white text-[#006875] shadow-xs'
                             : 'text-slate-600 hover:text-slate-900'
                         }`}
                       >
@@ -534,7 +610,7 @@ export default function App() {
                           setDateEnd('');
                         }
                       }}
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#006875] focus:bg-white focus:outline-none"
                     >
                       <option value="all">Todas as datas ({filterOptions.dates.length})</option>
                       {filterOptions.dates.map((d) => (
@@ -585,7 +661,7 @@ export default function App() {
                       aria-label="Filtrar por fila de atendimento"
                       value={selectedQueue}
                       onChange={(e) => setSelectedQueue(e.target.value)}
-                      className="max-w-[200px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
+                      className="max-w-[200px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#006875] focus:bg-white focus:outline-none"
                     >
                       <option value="all">Todas as filas</option>
                       {filterOptions.queues.map((q) => (
@@ -601,7 +677,7 @@ export default function App() {
                         aria-label="Filtrar por origem Chatbot"
                         value={selectedChatbot}
                         onChange={(e) => setSelectedChatbot(e.target.value)}
-                        className="max-w-[200px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-blue-600 focus:bg-white focus:outline-none"
+                        className="max-w-[200px] rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-[#006875] focus:bg-white focus:outline-none"
                       >
                         <option value="all">Chatbot: Todos</option>
                         {filterOptions.chatbots.map((c) => (
@@ -621,7 +697,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={resetFilters}
-                        className="font-medium text-blue-700 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                        className="font-semibold text-[#006875] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         Limpar filtros
                       </button>
@@ -629,9 +705,9 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 4-Column KPI Strip */}
+                {/* 4-Column KPI Strip with Reference Top Border Accent */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                  <div className="rounded-xl border border-slate-200 bg-white p-5">
+                  <div className="rounded-xl border border-slate-200/90 border-t-2 border-t-[#006875] bg-white/95 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                     <p className="text-xs font-medium text-slate-500">TMA Geral</p>
                     <p className="mt-1.5 flex items-baseline gap-2 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
                       <span>{formatTma(summary.overallTmaSeconds)}</span>
@@ -644,9 +720,9 @@ export default function App() {
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-slate-200 bg-white p-5">
+                  <div className="rounded-xl border border-slate-200/90 border-t-2 border-t-sky-600 bg-white/95 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                     <p className="text-xs font-medium text-slate-500">Maior Pico de Fluxo</p>
-                    <p className="mt-1.5 font-mono text-2xl font-semibold text-blue-700 tabular-nums">
+                    <p className="mt-1.5 font-mono text-2xl font-semibold text-[#006875] tabular-nums">
                       {summary.peakHours[0] ? summary.peakHours[0].rangeLabel : '--:--'}
                     </p>
                     <p className="mt-1 text-xs text-slate-500 tabular-nums">
@@ -656,7 +732,7 @@ export default function App() {
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-slate-200 bg-white p-5">
+                  <div className="rounded-xl border border-slate-200/90 border-t-2 border-t-emerald-600 bg-white/95 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                     <p className="text-xs font-medium text-slate-500">Média por Atendente / Dia</p>
                     <p className="mt-1.5 font-mono text-2xl font-semibold text-slate-900 tabular-nums">
                       {summary.teamAvgCallsPerAgentPerDay.toFixed(1)}
@@ -666,7 +742,7 @@ export default function App() {
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-slate-200 bg-white p-5">
+                  <div className="rounded-xl border border-slate-200/90 border-t-2 border-t-slate-400 bg-white/95 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                     <p className="text-xs font-medium text-slate-500">
                       {segmentFilter === 'chat'
                         ? 'Principal Origem Chatbot'
@@ -711,7 +787,7 @@ export default function App() {
 
                     {/* Actionable Peak Hours & Critical Login Panel */}
                     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-                      <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-7">
+                      <div className="rounded-xl border border-slate-200/90 bg-white/95 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-6 lg:col-span-7">
                         <div className="flex flex-col gap-2 border-b border-slate-200 pb-3 sm:flex-row sm:items-center sm:justify-between">
                           <div>
                             <h2 className="font-display text-base font-semibold text-slate-900">
@@ -726,7 +802,7 @@ export default function App() {
                             onClick={handleExportFullReport}
                             className="inline-flex items-center gap-1.5 self-start rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100 whitespace-nowrap shrink-0 cursor-pointer"
                           >
-                            <Download className="h-3.5 w-3.5 text-blue-700" />
+                            <Download className="h-3.5 w-3.5 text-[#006875]" />
                             <span>Baixar Relatório (.xlsx)</span>
                           </button>
                         </div>
@@ -771,7 +847,7 @@ export default function App() {
                                           ? `${impact.recommendedAgents} rec. (${impact.observedAgentsAvg} obs.)`
                                           : '-'}
                                       </td>
-                                      <td className="py-2 px-2 font-mono font-semibold text-blue-700 whitespace-nowrap">
+                                      <td className="py-2 px-2 font-mono font-semibold text-[#006875] whitespace-nowrap">
                                         {impact?.criticalLoginTime ?? '-'}
                                       </td>
                                       <td className="py-2 pl-2 text-right">
@@ -780,7 +856,7 @@ export default function App() {
                                           onClick={() =>
                                             setSelectedHour(selectedHour === pk.hour ? null : pk.hour)
                                           }
-                                          className="font-medium text-blue-700 hover:underline cursor-pointer whitespace-nowrap"
+                                          className="font-semibold text-[#006875] hover:underline cursor-pointer whitespace-nowrap"
                                         >
                                           {selectedHour === pk.hour ? 'Remover' : 'Filtrar'}
                                         </button>
@@ -805,7 +881,7 @@ export default function App() {
                                     {w.windowLabel}
                                   </span>{' '}
                                   · Login crítico:{' '}
-                                  <span className="font-mono font-semibold text-blue-700">
+                                  <span className="font-mono font-semibold text-[#006875]">
                                     {w.criticalLoginTime}
                                   </span>{' '}
                                   — {w.solutionSummary}
@@ -816,7 +892,7 @@ export default function App() {
                         )}
                       </div>
 
-                      <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-5">
+                      <div className="rounded-xl border border-slate-200/90 bg-white/95 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-6 lg:col-span-5">
                         <div className="border-b border-slate-200 pb-3">
                           <h2 className="font-display text-base font-semibold text-slate-900">
                             Leitura Operacional do Recorte
@@ -835,7 +911,7 @@ export default function App() {
                           </div>
                           <div className="flex items-center justify-between py-2.5">
                             <dt className="text-slate-600">Pressão pico vs fora do pico</dt>
-                            <dd className="font-mono font-semibold text-blue-700">
+                            <dd className="font-mono font-semibold text-[#006875]">
                               {summary.peakVsOffPeakRatio.toFixed(2)}x mais fluxo
                             </dd>
                           </div>
@@ -849,7 +925,7 @@ export default function App() {
                           </div>
                           <div className="flex items-center justify-between py-2.5">
                             <dt className="text-slate-600">Janela segura p/ pausas</dt>
-                            <dd className="font-mono font-semibold text-teal-700">
+                            <dd className="font-mono font-semibold text-emerald-700">
                               {impactAnalysis.safeWindows[0]?.windowLabel ?? '--'}
                             </dd>
                           </div>
@@ -868,7 +944,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => setActiveView('agents')}
-                            className="text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap cursor-pointer"
+                            className="text-xs font-semibold text-[#006875] hover:underline whitespace-nowrap cursor-pointer"
                           >
                             Ver Atendentes →
                           </button>

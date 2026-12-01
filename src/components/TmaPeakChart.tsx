@@ -133,7 +133,7 @@ export const TmaPeakChart: React.FC<TmaPeakChartProps> = ({
   const activeHover = hoveredIndex !== null ? items[hoveredIndex] : null;
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+    <div className="rounded-xl border border-slate-200/90 bg-white/95 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] sm:p-6">
       {/* Header Controls */}
       <div className="flex flex-col gap-4 border-b border-slate-200 pb-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
@@ -148,7 +148,7 @@ export const TmaPeakChart: React.FC<TmaPeakChartProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectHour(null)}
-                  className="font-medium text-blue-700 hover:underline cursor-pointer"
+                  className="font-semibold text-[#006875] hover:underline cursor-pointer"
                 >
                   Limpar filtro de hora ({String(selectedHour).padStart(2, '0')}h)
                 </button>
@@ -208,11 +208,11 @@ export const TmaPeakChart: React.FC<TmaPeakChartProps> = ({
           {segmentFilter === 'all' && effectiveSplit ? (
             <>
               <span className="inline-flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-xs bg-blue-400" aria-hidden="true" />
+                <span className="h-2.5 w-2.5 rounded-xs bg-sky-500" aria-hidden="true" />
                 <span>Volume Voice</span>
               </span>
               <span className="inline-flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-xs bg-teal-400" aria-hidden="true" />
+                <span className="h-2.5 w-2.5 rounded-xs bg-[#008696]" aria-hidden="true" />
                 <span>Volume Chat</span>
               </span>
             </>
@@ -220,7 +220,7 @@ export const TmaPeakChart: React.FC<TmaPeakChartProps> = ({
             <span className="inline-flex items-center gap-2">
               <span
                 className={`h-2.5 w-2.5 rounded-xs ${
-                  segmentFilter === 'chat' ? 'bg-teal-400' : 'bg-blue-400'
+                  segmentFilter === 'chat' ? 'bg-[#008696]' : 'bg-sky-500'
                 }`}
                 aria-hidden="true"
               />
@@ -351,7 +351,7 @@ export const TmaPeakChart: React.FC<TmaPeakChartProps> = ({
                     width={Math.max(4, slotW - 2)}
                     height={plotH}
                     rx={4}
-                    fill={isSelected ? 'rgba(59, 130, 246, 0.08)' : 'rgba(15, 23, 42, 0.035)'}
+                    fill={isSelected ? 'rgba(0, 104, 117, 0.09)' : 'rgba(15, 23, 42, 0.035)'}
                   />
                 )}
 
@@ -366,11 +366,11 @@ export const TmaPeakChart: React.FC<TmaPeakChartProps> = ({
                     fill={
                       isSelected
                         ? segmentFilter === 'chat'
-                          ? '#14B8A6'
-                          : '#3B82F6'
+                          ? '#006875'
+                          : '#0284C7'
                         : segmentFilter === 'chat'
-                          ? '#5EEAD4'
-                          : '#93C5FD'
+                          ? '#2CB5A0'
+                          : '#7DD3FC'
                     }
                     opacity={isHovered ? 0.85 : 1}
                   />
@@ -386,7 +386,7 @@ export const TmaPeakChart: React.FC<TmaPeakChartProps> = ({
                         width={barW}
                         height={Math.max(1, voiceH)}
                         rx={item.chatCount === 0 ? 3 : 0}
-                        fill={isSelected ? '#3B82F6' : '#60A5FA'}
+                        fill={isSelected ? '#0284C7' : '#7DD3FC'}
                         opacity={isHovered ? 0.88 : 0.95}
                       />
                     )}
@@ -398,7 +398,7 @@ export const TmaPeakChart: React.FC<TmaPeakChartProps> = ({
                         width={barW}
                         height={Math.max(1, chatH)}
                         rx={2}
-                        fill={isSelected ? '#14B8A6' : '#5EEAD4'}
+                        fill={isSelected ? '#006875' : '#4DB6AC'}
                         opacity={isHovered ? 0.88 : 0.95}
                       />
                     )}
@@ -534,7 +534,7 @@ export const TmaPeakChart: React.FC<TmaPeakChartProps> = ({
               <span
                 className={`font-medium ${
                   activeHover.isPeak
-                    ? 'text-blue-700'
+                    ? 'text-[#006875]'
                     : activeHover.isTmaSpike
                       ? 'text-red-700'
                       : 'text-slate-500'
