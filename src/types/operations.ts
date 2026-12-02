@@ -21,6 +21,7 @@ export interface AttendanceRecord {
   disconnectReason: string;
   surveyTransfer?: string; // Voice only
   chatbotSource?: string; // Chat only
+  waitSeconds?: number | null; // Voice "Espera em Seg."
 }
 
 export interface ParsedWorkbookResult {
@@ -111,6 +112,7 @@ export interface OperationalSummary {
   surveyTransferRatePercent: number | null;
   surveyTransferYesCount: number;
   surveyTransferTotalVoice: number;
+  avgWaitSeconds: number | null;
 }
 
 export type ImpactLevel = 'Crítico' | 'Alto' | 'Moderado' | 'Baixo' | 'Sem Fluxo';

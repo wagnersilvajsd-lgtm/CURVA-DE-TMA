@@ -20,14 +20,16 @@ interface UploadEmptyStateProps {
 }
 
 const VOICE_COLUMNS = [
-  'DATA DA ENTRADA (DD/MM/YYYY HH:mm)',
-  'DATA DO ENCERRAMENTO (DD/MM/YYYY HH:mm)',
-  'ATENDENTE',
-  'NÚMERO (Cliente)',
-  'PROTOCOLO',
-  'FILA DE ATENDIMENTO',
-  'DESLIGAMENTO / DELIGAMENTO',
-  'TRANSFERENCIA PARA PESQUISA',
+  'Número',
+  'Atendente',
+  'Data do inicio do atendimento',
+  'Data do Encerramento do atendimento',
+  'Duraçãodo Atend. (ref.)',
+  'Espera em Seg.',
+  'Fila de Atendimento',
+  'Desligamento',
+  'Transf. Pesquisa',
+  'UniqueID',
 ];
 
 const CHAT_COLUMNS = [
@@ -114,11 +116,11 @@ export const UploadEmptyState: React.FC<UploadEmptyStateProps> = ({
             </div>
 
             <p className="mt-3.5 text-xs leading-relaxed text-slate-600">
-              Cálculo exato por Data da Entrada × Encerramento, escala recomendada e média por operador.
+              Cálculo exato pelo período de início até o encerramento do atendimento, escala recomendada e média por operador.
             </p>
 
             <p className="mt-3 text-xs font-medium text-[#006875] tabular-nums">
-              Entrada × Encerramento · Escala WFM · HH:MM
+              Início × Encerramento · Escala WFM · HH:MM
             </p>
           </div>
 

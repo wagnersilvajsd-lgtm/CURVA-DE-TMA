@@ -280,11 +280,17 @@ export function computeOperationalSummary(
 
   let surveyYes = 0;
   let surveyTotal = 0;
+  let waitSum = 0;
+  let waitCount = 0;
   for (const v of voice) {
     const res = isPositiveSurvey(v.surveyTransfer);
     if (res !== null) {
       surveyTotal++;
       if (res) surveyYes++;
+    }
+    if (typeof v.waitSeconds === 'number' && Number.isFinite(v.waitSeconds) && v.waitSeconds >= 0) {
+      waitSum += v.waitSeconds;
+      waitCount++;
     }
   }
 
@@ -306,6 +312,7 @@ export function computeOperationalSummary(
     surveyTransferRatePercent: surveyTotal > 0 ? (surveyYes / surveyTotal) * 100 : null,
     surveyTransferYesCount: surveyYes,
     surveyTransferTotalVoice: voice.length,
+    avgWaitSeconds: waitCount > 0 ? waitSum / waitCount : null,
   };
 }
 

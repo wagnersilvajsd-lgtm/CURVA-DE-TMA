@@ -16,6 +16,11 @@ export const RecordsTable: React.FC<RecordsTableProps> = ({records}) => {
   const [sortBy, setSortBy] = useState<'time' | 'duration'>('time');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
+  const hasWaitData = useMemo(
+    () => records.some((r) => typeof r.waitSeconds === 'number' && Number.isFinite(r.waitSeconds)),
+    [records],
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = q
@@ -77,7 +82,7 @@ export const RecordsTable: React.FC<RecordsTableProps> = ({records}) => {
                 setQuery(e.target.value);
                 setPage(1);
               }}
-              placeholder="Protocolo, atendente, número, fila..."
+              placeholder="UniqueID, protocolo, atendente, número, fila..."
               className="w-64 rounded-lg border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#006875] focus:bg-white focus:outline-none"
             />
           </div>
@@ -105,7 +110,7 @@ export const RecordsTable: React.FC<RecordsTableProps> = ({records}) => {
                   onClick={() => toggleSort('time')}
                   className="hover:text-slate-900 cursor-pointer"
                 >
-                  Data · Entrada {sortBy === 'time' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                  Início Atend. {sortBy === 'time' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
                 </button>
               </th>
               <th className="px-4 py-3 whitespace-nowrap">Encerramento</th>
@@ -118,9 +123,10 @@ export const RecordsTable: React.FC<RecordsTableProps> = ({records}) => {
                   Duração {sortBy === 'duration' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
                 </button>
               </th>
+              {hasWaitData && <th className="px-4 py-3 text-right whitespace-nowrap">Espera</th>}
               <th className="px-4 py-3 whitespace-nowrap">Atendente</th>
               <th className="px-4 py-3 whitespace-nowrap">Número</th>
-              <th className="px-4 py-3 whitespace-nowrap">Protocolo</th>
+              <th className="px-4 py-3 whitespace-nowrap">Protocolo / UniqueID</th>
               <th className="px-4 py-3 whitespace-nowrap">Fila</th>
               <th className="px-4 py-3 whitespace-nowrap">Desligamento</th>
               <th className="px-4 py-3 whitespace-nowrap">Pesquisa / Chatbot</th>
@@ -129,7 +135,7 @@ export const RecordsTable: React.FC<RecordsTableProps> = ({records}) => {
           <tbody className="divide-y divide-slate-100 tabular-nums">
             {pageRows.length === 0 ? (
               <tr>
-                <td colSpan={10} className="px-4 py-10 text-center text-slate-500">
+                <td colSpan={hasWaitData ? 11 : 10} className="px-4 py-10 text-center text-slate-500">
                   Nenhum registro encontrado.
                 </td>
               </tr>
@@ -159,6 +165,11 @@ export const RecordsTable: React.FC<RecordsTableProps> = ({records}) => {
                       <span className="text-slate-400">{row.durationFormatted}</span>
                     )}
                   </td>
+                  {hasWaitData && (
+                    <td className="px-4 py-2 text-right font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                      {typeof row.waitSeconds === 'number' ? `${row.waitSeconds}s` : '-'}
+                    </td>
+                  )}
                   <td className="max-w-[160px] truncate px-4 py-2 text-slate-900">{row.agent}</td>
                   <td className="px-4 py-2 font-mono text-[11px] text-slate-600 whitespace-nowrap">
                     {row.customerNumber}

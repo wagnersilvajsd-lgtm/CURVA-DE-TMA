@@ -10,11 +10,24 @@ function normalizeHeader(value: unknown): string {
     .trim();
 }
 
-// Regras estritas: usar APENAS "Data da Entrada" (início) e "Data do Encerramento" (fim).
-// Ignorar qualquer coluna de "Duração" ou "Data do Atendimento".
+// Regras estritas:
+// - Voice: usar "Data do inicio do atendimento" (início) e "Data do Encerramento do atendimento" (fim).
+// - Chat: usar "Data da Entrada" (início) e "Data do Encerramento" (fim).
+// Ignorar colunas de duração pronta ("Duraçãodo Atend.", "Duração") ou "Data do Atendimento" genérica.
 const COLUMN_ALIASES = {
-  entryDate: ['data da entrada', 'data de entrada', 'data entrada'],
+  entryDate: [
+    'data do inicio do atendimento',
+    'data de inicio do atendimento',
+    'data inicio do atendimento',
+    'inicio do atendimento',
+    'data da entrada',
+    'data de entrada',
+    'data entrada',
+  ],
   closingDate: [
+    'data do encerramento do atendimento',
+    'data de encerramento do atendimento',
+    'data encerramento do atendimento',
     'data do encerramento',
     'data de encerramento',
     'data encerramento',
@@ -30,7 +43,22 @@ const COLUMN_ALIASES = {
     'contato',
     'fone',
   ],
-  protocol: ['protocolo', 'id atendimento', 'ticket', 'chamado', 'codigo'],
+  protocol: [
+    'protocolo',
+    'uniqueid',
+    'unique id',
+    'id atendimento',
+    'ticket',
+    'chamado',
+    'codigo',
+  ],
+  waitSeconds: [
+    'espera em seg',
+    'espera em segundos',
+    'tempo de espera',
+    'espera seg',
+    'espera',
+  ],
   queue: ['fila de atendimento', 'fila atendimento', 'fila', 'skill', 'departamento', 'grupo'],
   disconnectReason: [
     'desligamento',
@@ -41,9 +69,9 @@ const COLUMN_ALIASES = {
     'finalizacao',
   ],
   surveyTransfer: [
+    'transf pesquisa',
     'transferencia para pesquisa',
     'transferencia pesquisa',
-    'transf pesquisa',
     'pesquisa',
     'ura pesquisa',
     'pesquisa satisfacao',
@@ -61,37 +89,59 @@ const COLUMN_ALIASES = {
 
 type ColumnKey = keyof typeof COLUMN_ALIASES;
 
+function isAllowedForKey(key: ColumnKey, norm: string): boolean {
+  if (key === 'entryDate') {
+    if (
+      norm.includes('encerramento') ||
+      norm.includes('fim') ||
+      norm.includes('final') ||
+      norm.includes('duracao') ||
+      norm.includes('espera')
+    ) {
+      return false;
+    }
+    // Aceita "Data da Entrada" OU "Data do inicio do atendimento", mas rejeita "Data do Atendimento" genérica sem "inicio"
+    return (
+      norm.includes('entrada') ||
+      (norm.includes('inicio') && norm.includes('atendimento')) ||
+      norm === 'data inicio' ||
+      norm === 'data de inicio' ||
+      norm === 'inicio'
+    );
+  }
+  if (key === 'closingDate') {
+    if (
+      norm.includes('entrada') ||
+      norm.includes('inicio') ||
+      norm.includes('duracao') ||
+      norm.includes('espera')
+    ) {
+      return false;
+    }
+    return norm.includes('encerramento');
+  }
+  if (key === 'waitSeconds') {
+    if (
+      norm.includes('duracao') ||
+      norm.includes('entrada') ||
+      norm.includes('encerramento') ||
+      norm.includes('inicio')
+    ) {
+      return false;
+    }
+    return norm.includes('espera');
+  }
+  if (key === 'customerNumber') {
+    if (norm.includes('protocolo') || norm.includes('unique')) return false;
+    return true;
+  }
+  return true;
+}
+
 function buildHeaderMap(headers: string[]): Partial<Record<ColumnKey, string>> {
   const map: Partial<Record<ColumnKey, string>> = {};
   const usedRawHeaders = new Set<string>();
   const normalizedHeaders = headers.map((h) => ({raw: h, norm: normalizeHeader(h)}));
-
-  const isAllowedForKey = (key: ColumnKey, norm: string): boolean => {
-    // Never accept "Data do Atendimento", "Duração", etc. for entryDate or closingDate
-    if (key === 'entryDate') {
-      if (
-        norm.includes('atendimento') ||
-        norm.includes('encerramento') ||
-        norm.includes('fim') ||
-        norm.includes('final') ||
-        norm.includes('duracao')
-      ) {
-        return false;
-      }
-      return norm.includes('entrada');
-    }
-    if (key === 'closingDate') {
-      if (
-        norm.includes('atendimento') ||
-        norm.includes('entrada') ||
-        norm.includes('duracao')
-      ) {
-        return false;
-      }
-      return norm.includes('encerramento');
-    }
-    return true;
-  };
 
   (Object.keys(COLUMN_ALIASES) as ColumnKey[]).forEach((key) => {
     const aliases = COLUMN_ALIASES[key];
@@ -123,6 +173,101 @@ function buildHeaderMap(headers: string[]): Partial<Record<ColumnKey, string>> {
   });
 
   return map;
+}
+
+const ATTENDANCE_HEADER_HINTS = [
+  'numero',
+  'atendente',
+  'data do inicio do atendimento',
+  'data do encerramento do atendimento',
+  'data da entrada',
+  'data do encerramento',
+  'espera em seg',
+  'fila de atendimento',
+  'desligamento',
+  'deligamento',
+  'transf pesquisa',
+  'uniqueid',
+  'protocolo',
+  'chatbot',
+];
+
+function extractSheetTable(sheet: XLSX.WorkSheet): {
+  headers: string[];
+  formattedRows: Record<string, unknown>[];
+  rawRows: Record<string, unknown>[];
+} {
+  const fmtMatrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+    header: 1,
+    raw: false,
+    defval: '',
+  });
+  const rawMatrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+    header: 1,
+    raw: true,
+    defval: '',
+  });
+
+  if (fmtMatrix.length === 0) {
+    return {headers: [], formattedRows: [], rawRows: []};
+  }
+
+  let headerRowIdx = 0;
+  let bestScore = -1;
+  const maxScan = Math.min(15, fmtMatrix.length);
+  for (let r = 0; r < maxScan; r++) {
+    const row = fmtMatrix[r] ?? [];
+    const normCells = row.map((c) => normalizeHeader(c)).filter(Boolean);
+    if (normCells.length < 2) continue;
+    let score = 0;
+    for (const hint of ATTENDANCE_HEADER_HINTS) {
+      if (normCells.some((c) => c === hint || c.includes(hint))) {
+        score += 1;
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      headerRowIdx = r;
+    }
+  }
+
+  const rawHeaderCells = fmtMatrix[headerRowIdx] ?? [];
+  const seenHeaders = new Map<string, number>();
+  const headers = rawHeaderCells.map((cell, idx) => {
+    const base = String(cell ?? '').trim() || `Coluna_${idx + 1}`;
+    const count = seenHeaders.get(base) ?? 0;
+    seenHeaders.set(base, count + 1);
+    return count === 0 ? base : `${base}_${count + 1}`;
+  });
+
+  const formattedRows: Record<string, unknown>[] = [];
+  const rawRows: Record<string, unknown>[] = [];
+
+  for (let r = headerRowIdx + 1; r < fmtMatrix.length; r++) {
+    const fmtCells = fmtMatrix[r] ?? [];
+    const rawCells = rawMatrix[r] ?? fmtCells;
+    const fmtObj: Record<string, unknown> = {};
+    const rawObj: Record<string, unknown> = {};
+    let hasValue = false;
+
+    for (let c = 0; c < headers.length; c++) {
+      const key = headers[c];
+      const fv = fmtCells[c] ?? '';
+      const rv = rawCells[c] ?? '';
+      fmtObj[key] = fv;
+      rawObj[key] = rv;
+      if (String(fv).trim() !== '' || String(rv).trim() !== '') {
+        hasValue = true;
+      }
+    }
+
+    if (hasValue) {
+      formattedRows.push(fmtObj);
+      rawRows.push(rawObj);
+    }
+  }
+
+  return {headers, formattedRows, rawRows};
 }
 
 function pad2(n: number): string {
@@ -237,7 +382,7 @@ export function parseBrazilianDateTime(
 
   // Padrão brasileiro manual: DD/MM/YYYY HH:mm(:ss) ou DD-MM-YYYY HH:mm(:ss)
   const brMatch = candidate.match(
-    /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})(?:[,\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/,
+    /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})(?:[,\sT\-]+(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?$/,
   );
   if (brMatch) {
     const day = Number(brMatch[1]);
@@ -253,7 +398,7 @@ export function parseBrazilianDateTime(
 
   // Fallback explícito apenas para formato ISO YYYY-MM-DD HH:mm(:ss)
   const isoMatch = candidate.match(
-    /^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})(?:[,\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/,
+    /^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})(?:[,\sT\-]+(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?$/,
   );
   if (isoMatch) {
     const year = Number(isoMatch[1]);
@@ -266,6 +411,30 @@ export function parseBrazilianDateTime(
     return buildValidatedDateTime(year, month, day, hour, minute, second, hasTime);
   }
 
+  return null;
+}
+
+function parseWaitSeconds(rawVal: unknown, fmtVal: unknown): number | null {
+  if (typeof rawVal === 'number' && Number.isFinite(rawVal)) {
+    return rawVal >= 0 ? Math.round(rawVal) : null;
+  }
+  const text = String(fmtVal ?? rawVal ?? '').trim();
+  if (!text || text === '-') return null;
+
+  // Format HH:mm:ss or mm:ss
+  const clockMatch = text.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (clockMatch) {
+    if (clockMatch[3] !== undefined) {
+      return Number(clockMatch[1]) * 3600 + Number(clockMatch[2]) * 60 + Number(clockMatch[3]);
+    }
+    return Number(clockMatch[1]) * 60 + Number(clockMatch[2]);
+  }
+
+  const cleaned = text.replace(/s(eg)?\.?$/i, '').replace(',', '.').trim();
+  const num = Number(cleaned);
+  if (Number.isFinite(num) && num >= 0) {
+    return Math.round(num);
+  }
   return null;
 }
 
@@ -288,28 +457,24 @@ function parseSheetRows(
   const warnings: string[] = [];
   let invalidDurationCount = 0;
 
-  const formattedRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
-    raw: false,
-    defval: '',
-  });
-  const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
-    raw: true,
-    defval: '',
-  });
+  const {headers, formattedRows, rawRows} = extractSheetTable(sheet);
 
   if (formattedRows.length === 0) {
     warnings.push(`A aba "${sheetName}" está vazia.`);
     return {records: [], warnings, invalidDurationCount};
   }
 
-  const headers = Object.keys(formattedRows[0]);
   const colMap = buildHeaderMap(headers);
 
   if (!colMap.entryDate) {
-    warnings.push(`Aba "${sheetName}": coluna "DATA DA ENTRADA" não encontrada.`);
+    warnings.push(
+      `Aba "${sheetName}": coluna de início ("Data do inicio do atendimento" ou "DATA DA ENTRADA") não encontrada.`,
+    );
   }
   if (!colMap.closingDate) {
-    warnings.push(`Aba "${sheetName}": coluna "DATA DO ENCERRAMENTO" não encontrada.`);
+    warnings.push(
+      `Aba "${sheetName}": coluna de encerramento ("Data do Encerramento do atendimento" ou "DATA DO ENCERRAMENTO") não encontrada.`,
+    );
   }
 
   const records: AttendanceRecord[] = [];
@@ -329,26 +494,37 @@ function parseSheetRows(
     const agentVal = getVal('agent');
     const numVal = getVal('customerNumber');
     const protocolVal = getVal('protocol');
+    const waitVal = getVal('waitSeconds');
     const queueVal = getVal('queue');
     const disconnectVal = getVal('disconnectReason');
     const surveyVal = getVal('surveyTransfer');
     const chatbotVal = getVal('chatbotSource');
 
-    // Skip completely blank lines
+    const agentText = String(agentVal.fmt ?? '').trim();
+    const agentNorm = agentText.toLowerCase();
+
+    // Skip completely blank lines or summary/total footer rows
+    const hasDates =
+      String(entryDateVal.fmt ?? '').trim() !== '' || String(closeDateVal.fmt ?? '').trim() !== '';
+    if (!hasDates && (agentNorm === 'total' || agentNorm === 'totais' || agentNorm === 'media')) {
+      continue;
+    }
+
     const hasAnyContent = [
       entryDateVal.fmt,
       closeDateVal.fmt,
       agentVal.fmt,
       protocolVal.fmt,
+      numVal.fmt,
     ].some((v) => String(v ?? '').trim() !== '');
 
     if (!hasAnyContent) continue;
 
-    // Parse estritamente manual de "Data da Entrada" e "Data do Encerramento"
+    // Parse estritamente manual de "Data do inicio do atendimento" / "Data da Entrada" e "Data do Encerramento"
     const startDt = parseBrazilianDateTime(entryDateVal.raw, entryDateVal.fmt);
     const endDt = parseBrazilianDateTime(closeDateVal.raw, closeDateVal.fmt);
 
-    // Duração = (Data do Encerramento - Data da Entrada).
+    // Duração = (Data do Encerramento - Data de Início/Entrada).
     // Se diferença < 0 ou alguma das duas datas estiver vazia/inválida, desconsidera no cálculo do TMA (null).
     let durationSeconds: number | null = null;
     let durationFormatted = '-';
@@ -366,11 +542,12 @@ function parseSheetRows(
       invalidDurationCount++;
     }
 
-    const agent = String(agentVal.fmt ?? '').trim() || 'Não informado';
+    const agent = agentText || 'Não informado';
     const customerNumber = String(numVal.fmt ?? '').trim() || '-';
     const protocol = String(protocolVal.fmt ?? '').trim() || `${segment.toUpperCase()}-${i + 1}`;
     const queue = String(queueVal.fmt ?? '').trim() || 'Geral';
     const disconnectReason = String(disconnectVal.fmt ?? '').trim() || 'Não informado';
+    const waitSeconds = colMap.waitSeconds ? parseWaitSeconds(waitVal.raw, waitVal.fmt) : null;
 
     const record: AttendanceRecord = {
       id: `${segment}-${i + 1}-${protocol}`,
@@ -389,6 +566,7 @@ function parseSheetRows(
       protocol,
       queue,
       disconnectReason,
+      waitSeconds,
     };
 
     if (segment === 'voice') {
@@ -403,29 +581,78 @@ function parseSheetRows(
   return {records, warnings, invalidDurationCount};
 }
 
+function detectSingleSheetSegment(sheet: XLSX.WorkSheet): Segment {
+  const {headers} = extractSheetTable(sheet);
+  const normHeaders = headers.map((h) => normalizeHeader(h));
+  const hasVoiceSignature = normHeaders.some(
+    (h) =>
+      h.includes('uniqueid') ||
+      h.includes('unique id') ||
+      h.includes('transf pesquisa') ||
+      h.includes('transferencia para pesquisa') ||
+      h.includes('espera em seg') ||
+      h.includes('inicio do atendimento'),
+  );
+  if (hasVoiceSignature) return 'voice';
+  const hasChatSignature = normHeaders.some((h) => h.includes('chatbot'));
+  if (hasChatSignature) return 'chat';
+  return 'voice';
+}
+
 export async function parseSpreadsheetFile(file: File): Promise<ParsedWorkbookResult> {
   const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, {type: 'array', cellDates: false});
+  let workbook: XLSX.WorkBook;
+
+  if (file.name.toLowerCase().endsWith('.csv')) {
+    const bytes = new Uint8Array(buffer);
+    let text = new TextDecoder('utf-8').decode(bytes);
+    if (text.includes('\uFFFD')) {
+      text = new TextDecoder('windows-1252').decode(bytes);
+    }
+    const firstLine = text.split(/\r?\n/)[0] ?? '';
+    const semicolonCount = (firstLine.match(/;/g) ?? []).length;
+    const commaCount = (firstLine.match(/,/g) ?? []).length;
+    workbook = XLSX.read(text, {
+      type: 'string',
+      cellDates: false,
+      FS: semicolonCount > commaCount ? ';' : undefined,
+    });
+  } else {
+    workbook = XLSX.read(buffer, {type: 'array', cellDates: false});
+  }
 
   const sheetNames = workbook.SheetNames;
   if (sheetNames.length === 0) {
     throw new Error('A planilha não possui nenhuma aba legível.');
   }
 
-  // Locate VOICE and CHAT sheets by name first, then fall back to Tab 1 = VOICE, Tab 2 = CHAT
+  // Locate VOICE and CHAT sheets by name first, then inspect headers or fall back to Tab 1 = VOICE, Tab 2 = CHAT
   const findByKeyword = (keyword: string, exclude?: string) =>
     sheetNames.find(
       (name) => name !== exclude && normalizeHeader(name).includes(keyword),
     );
 
-  let voiceSheetName = findByKeyword('voice') ?? findByKeyword('voz') ?? findByKeyword('ligac');
+  let voiceSheetName =
+    findByKeyword('voice') ??
+    findByKeyword('voz') ??
+    findByKeyword('ligac') ??
+    findByKeyword('chamad');
   let chatSheetName = findByKeyword('chat', voiceSheetName);
 
-  if (!voiceSheetName && sheetNames.length >= 1) {
-    voiceSheetName = sheetNames[0] !== chatSheetName ? sheetNames[0] : undefined;
-  }
-  if (!chatSheetName && sheetNames.length >= 2) {
-    chatSheetName = sheetNames.find((n) => n !== voiceSheetName);
+  if (!voiceSheetName && !chatSheetName && sheetNames.length === 1) {
+    const detected = detectSingleSheetSegment(workbook.Sheets[sheetNames[0]]);
+    if (detected === 'chat') {
+      chatSheetName = sheetNames[0];
+    } else {
+      voiceSheetName = sheetNames[0];
+    }
+  } else {
+    if (!voiceSheetName && sheetNames.length >= 1) {
+      voiceSheetName = sheetNames[0] !== chatSheetName ? sheetNames[0] : undefined;
+    }
+    if (!chatSheetName && sheetNames.length >= 2) {
+      chatSheetName = sheetNames.find((n) => n !== voiceSheetName);
+    }
   }
 
   const allRecords: AttendanceRecord[] = [];
@@ -452,7 +679,7 @@ export async function parseSpreadsheetFile(file: File): Promise<ParsedWorkbookRe
 
   if (allRecords.length === 0) {
     throw new Error(
-      'Nenhum registro válido foi encontrado. Verifique se as abas VOICE e CHAT possuem cabeçalhos na primeira linha.',
+      'Nenhum registro válido foi encontrado. Verifique se as abas VOICE e CHAT possuem cabeçalhos compatíveis.',
     );
   }
 
@@ -489,7 +716,7 @@ function formatUtcAsBrDateTime(utcMs: number): string {
 }
 
 function buildSampleRawSheets(): {
-  voiceRows: Record<string, string>[];
+  voiceRows: Record<string, string | number>[];
   chatRows: Record<string, string>[];
 } {
   const rand = mulberry32(20261122);
@@ -557,7 +784,7 @@ function buildSampleRawSheets(): {
     return `(${ddd}) ${p1}-${p2}`;
   };
 
-  const voiceRows: Record<string, string>[] = [];
+  const voiceRows: Record<string, string | number>[] = [];
   const chatRows: Record<string, string>[] = [];
 
   for (let i = 0; i < 240; i++) {
@@ -568,19 +795,22 @@ function buildSampleRawSheets(): {
     const tmaFactor = tmaFactorByHour.get(hour) ?? 1;
     const baseDuration = 190 + rand() * 260;
     const durSec = Math.round(baseDuration * tmaFactor);
+    const waitSec = Math.round(4 + rand() * 38 * tmaFactor);
 
     const startUtc = Date.UTC(dateObj.y, dateObj.m - 1, dateObj.d, hour, min, sec);
     const endUtc = startUtc + durSec * 1000;
 
     voiceRows.push({
-      'DATA DA ENTRADA': formatUtcAsBrDateTime(startUtc),
-      'DATA DO ENCERRAMENTO': formatUtcAsBrDateTime(endUtc),
-      ATENDENTE: pick(voiceAgents),
-      NÚMERO: formatPhone(),
-      PROTOCOLO: `202611${pad2(hour)}${String(1000 + i)}`,
-      'FILA DE ATENDIMENTO': pick(voiceQueues),
-      DELIGAMENTO: pick(disconnects),
-      'TRANSFERENCIA PARA PESQUISA': pick(surveyOptions),
+      Número: formatPhone(),
+      Atendente: pick(voiceAgents),
+      'Data do inicio do atendimento': formatUtcAsBrDateTime(startUtc),
+      'Data do Encerramento do atendimento': formatUtcAsBrDateTime(endUtc),
+      'Duraçãodo Atend.': formatSecondsToClock(durSec),
+      'Espera em Seg.': waitSec,
+      'Fila de Atendimento': pick(voiceQueues),
+      Desligamento: pick(disconnects),
+      'Transf. Pesquisa': pick(surveyOptions),
+      UniqueID: `1763${pad2(hour)}${String(1000 + i)}.${10 + (i % 89)}`,
     });
   }
 
@@ -605,7 +835,7 @@ function buildSampleRawSheets(): {
       NÚMERO: formatPhone(),
       PROTOCOLO: `CH2026${pad2(hour)}${String(5000 + i)}`,
       'FILA DE ATENDIMENTO': pick(chatQueues),
-      DELIGAMENTO: pick(disconnects),
+      DESLIGAMENTO: pick(disconnects),
       CHATBOT: chatbot,
     });
   }
@@ -643,14 +873,16 @@ export function downloadTemplateWorkbook(): void {
   const wsChat = XLSX.utils.json_to_sheet(chatRows);
 
   wsVoice['!cols'] = [
-    {wch: 22},
-    {wch: 22},
-    {wch: 22},
-    {wch: 18},
     {wch: 18},
     {wch: 22},
-    {wch: 18},
     {wch: 28},
+    {wch: 32},
+    {wch: 18},
+    {wch: 16},
+    {wch: 22},
+    {wch: 18},
+    {wch: 18},
+    {wch: 22},
   ];
   wsChat['!cols'] = [
     {wch: 22},
@@ -668,20 +900,24 @@ export function downloadTemplateWorkbook(): void {
   XLSX.writeFile(wb, 'modelo_planilha_voice_chat.xlsx');
 }
 
-export function exportRecordsWorkbook(records: AttendanceRecord[], fileName = 'relatorio_tma_filtrado.xlsx'): void {
+export function exportRecordsWorkbook(
+  records: AttendanceRecord[],
+  fileName = 'relatorio_tma_filtrado.xlsx',
+): void {
   const wb = XLSX.utils.book_new();
   const voiceRecords = records
     .filter((r) => r.segment === 'voice')
     .map((r) => ({
-      'DATA DA ENTRADA': `${r.attendanceDateDisplay} ${r.entryTimeFormatted}`,
-      'DATA DO ENCERRAMENTO': r.closingDateDisplay,
-      'DURAÇÃO CALCULADA': r.durationFormatted,
-      ATENDENTE: r.agent,
-      NÚMERO: r.customerNumber,
-      PROTOCOLO: r.protocol,
-      'FILA DE ATENDIMENTO': r.queue,
-      DELIGAMENTO: r.disconnectReason,
-      'TRANSFERENCIA PARA PESQUISA': r.surveyTransfer ?? '',
+      Número: r.customerNumber,
+      Atendente: r.agent,
+      'Data do inicio do atendimento': `${r.attendanceDateDisplay} ${r.entryTimeFormatted}`,
+      'Data do Encerramento do atendimento': r.closingDateDisplay,
+      'Duração Calculada': r.durationFormatted,
+      'Espera em Seg.': r.waitSeconds ?? '',
+      'Fila de Atendimento': r.queue,
+      Desligamento: r.disconnectReason,
+      'Transf. Pesquisa': r.surveyTransfer ?? '',
+      UniqueID: r.protocol,
     }));
 
   const chatRecords = records
@@ -694,7 +930,7 @@ export function exportRecordsWorkbook(records: AttendanceRecord[], fileName = 'r
       NÚMERO: r.customerNumber,
       PROTOCOLO: r.protocol,
       'FILA DE ATENDIMENTO': r.queue,
-      DELIGAMENTO: r.disconnectReason,
+      DESLIGAMENTO: r.disconnectReason,
       CHATBOT: r.chatbotSource ?? '',
     }));
 

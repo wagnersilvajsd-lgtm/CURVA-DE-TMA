@@ -402,7 +402,7 @@ export default function App() {
             </div>
           ) : (
             <p className="text-[11px] leading-relaxed text-slate-500">
-              Aguardando upload da planilha com abas VOICE e CHAT.
+              Aguardando upload da planilha de Voice e/ou Chat.
             </p>
           )}
         </div>
@@ -509,7 +509,7 @@ export default function App() {
                       </h1>
                       <p className="mt-1 truncate text-xs text-slate-600 tabular-nums">
                         Base carregada: <strong className="font-semibold text-slate-800">{workbook.fileName}</strong>{' '}
-                        · Apuração exata entre Data da Entrada e Data do Encerramento
+                        · Apuração exata do início até o encerramento do atendimento
                       </p>
                     </div>
 
@@ -545,7 +545,7 @@ export default function App() {
                       ))}
                       {workbook.invalidDurationCount > 0 && (
                         <li>
-                          {workbook.invalidDurationCount} registro(s) com Data da Entrada/Encerramento vazia, inválida ou duração negativa foram desconsiderados do cálculo da média de TMA.
+                          {workbook.invalidDurationCount} registro(s) com data de início/encerramento vazia, inválida ou duração negativa foram desconsiderados do cálculo da média de TMA.
                         </li>
                       )}
                     </ul>
@@ -935,6 +935,14 @@ export default function App() {
                               {summary.activeDaysCount} dia(s)
                             </dd>
                           </div>
+                          {summary.avgWaitSeconds !== null && segmentFilter !== 'chat' && (
+                            <div className="flex items-center justify-between py-2.5">
+                              <dt className="text-slate-600">Espera média em fila (Voice)</dt>
+                              <dd className="font-mono font-semibold text-sky-700">
+                                {Math.round(summary.avgWaitSeconds)}s
+                              </dd>
+                            </div>
+                          )}
                         </dl>
 
                         <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-3">

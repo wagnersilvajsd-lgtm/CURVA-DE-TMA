@@ -68,7 +68,7 @@ export function exportAnalyticalReportWorkbook(payload: AnalyticalReportPayload)
     ['1. INDICADORES GERAIS DO RECORTE', 'Valor', 'Detalhe / Contexto'],
     ['Total de Atendimentos', payload.summary.totalRecords, `${payload.summary.voiceCount} Voice | ${payload.summary.chatCount} Chat`],
     ['TMA Geral', formatTmaBoth(payload.summary.overallTmaSeconds), `Voice: ${formatTmaBoth(payload.summary.voiceTmaSeconds)} | Chat: ${formatTmaBoth(payload.summary.chatTmaSeconds)}`],
-    ['Atendentes Ativos', payload.summary.activeAgentsCount, `${payload.summary.activeDaysCount} dia(s) coberto(s) por DATA DA ENTRADA`],
+    ['Atendentes Ativos', payload.summary.activeAgentsCount, `${payload.summary.activeDaysCount} dia(s) coberto(s) por Início / Entrada`],
     ['Média por Atendente / Dia', Number(payload.summary.teamAvgCallsPerAgentPerDay.toFixed(1)), `Média acumulada por atendente: ${payload.summary.teamAvgCallsPerAgentTotal.toFixed(1)}`],
     [
       'Maior Horário de Pico',
@@ -92,6 +92,13 @@ export function exportAnalyticalReportWorkbook(payload: AnalyticalReportPayload)
         : 'N/A',
       `${payload.summary.surveyTransferYesCount} transferidos de ${payload.summary.surveyTransferTotalVoice} ligações Voice`,
     ],
+    ...(payload.summary.avgWaitSeconds !== null
+      ? [[
+          'Espera Média em Fila (Voice)',
+          `${Math.round(payload.summary.avgWaitSeconds)} seg`,
+          'Baseado na coluna Espera em Seg.',
+        ]]
+      : []),
     [
       'Principal Origem Chatbot (Chat)',
       payload.chatbotMetrics[0]?.name ?? 'N/A',
@@ -270,7 +277,7 @@ export function exportAnalyticalReportWorkbook(payload: AnalyticalReportPayload)
   }
 
   const dailyRows: unknown[][] = [
-    ['Data da Entrada', 'Volume Total', 'Voice', 'Chat', 'TMA Geral (HH:MM / min)', 'TMA Voice', 'TMA Chat', 'Horário de Maior Pico no Dia'],
+    ['Data do Atendimento', 'Volume Total', 'Voice', 'Chat', 'TMA Geral (HH:MM / min)', 'TMA Voice', 'TMA Chat', 'Horário de Maior Pico no Dia'],
     ...payload.dailyBuckets.map((d) => [
       d.dateDisplay,
       d.totalCount,
@@ -397,15 +404,16 @@ export function exportAnalyticalReportWorkbook(payload: AnalyticalReportPayload)
   const voiceRecords = payload.records
     .filter((r) => r.segment === 'voice')
     .map((r) => ({
-      'DATA DA ENTRADA': `${r.attendanceDateDisplay} ${r.entryTimeFormatted}`,
-      'DATA DO ENCERRAMENTO': r.closingDateDisplay,
-      'DURAÇÃO CALCULADA': r.durationFormatted,
-      ATENDENTE: r.agent,
-      NÚMERO: r.customerNumber,
-      PROTOCOLO: r.protocol,
-      'FILA DE ATENDIMENTO': r.queue,
-      DELIGAMENTO: r.disconnectReason,
-      'TRANSFERENCIA PARA PESQUISA': r.surveyTransfer ?? '',
+      Número: r.customerNumber,
+      Atendente: r.agent,
+      'Data do inicio do atendimento': `${r.attendanceDateDisplay} ${r.entryTimeFormatted}`,
+      'Data do Encerramento do atendimento': r.closingDateDisplay,
+      'Duração Calculada': r.durationFormatted,
+      'Espera em Seg.': r.waitSeconds ?? '',
+      'Fila de Atendimento': r.queue,
+      Desligamento: r.disconnectReason,
+      'Transf. Pesquisa': r.surveyTransfer ?? '',
+      UniqueID: r.protocol,
     }));
 
   const chatRecords = payload.records
@@ -418,7 +426,7 @@ export function exportAnalyticalReportWorkbook(payload: AnalyticalReportPayload)
       NÚMERO: r.customerNumber,
       PROTOCOLO: r.protocol,
       'FILA DE ATENDIMENTO': r.queue,
-      DELIGAMENTO: r.disconnectReason,
+      DESLIGAMENTO: r.disconnectReason,
       CHATBOT: r.chatbotSource ?? '',
     }));
 
