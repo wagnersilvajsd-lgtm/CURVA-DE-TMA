@@ -473,7 +473,7 @@ export const TmaPeakChart: React.FC<TmaPeakChartProps> = ({
             );
           })}
 
-          {/* Volume Values Inside Each Column */}
+          {/* Volume Values Inside / Above Each Column (Split by Segment when Voice + Chat are stacked) */}
           {items.map((item, idx) => {
             if (item.totalCount <= 0) return null;
             const centerX = pad.left + idx * slotW + slotW / 2;
@@ -481,35 +481,141 @@ export const TmaPeakChart: React.FC<TmaPeakChartProps> = ({
             const barY = yVol(item.totalCount);
             const totalH = barBottomY - barY;
             const tmaY = yTma(item.tmaSeconds);
-            const fitsInside = totalH >= 38;
-
-            let labelY = fitsInside ? barY + totalH / 2 : barBottomY - 4;
-            if (fitsInside && totalH >= 64 && Math.abs(labelY - tmaY) < 16) {
-              labelY =
-                tmaY > labelY
-                  ? Math.max(barY + 20, barY + totalH * 0.28)
-                  : Math.min(barBottomY - 20, barY + totalH * 0.72);
-            }
-
             const isHovered = hoveredIndex === idx;
             const isSelected = chartMode === 'hourly' && selectedHour !== null && selectedHour === item.hour;
+            const showSplit = segmentFilter === 'all' && effectiveSplit;
+            const textSizeClass = items.length > 28 ? 'text-[9px]' : 'text-[10px]';
+            const weightClass = isHovered || isSelected ? 'font-semibold' : 'font-medium';
+            const charPx = items.length > 28 ? 5.6 : 6.2;
+
+            const avoidTma = (
+              centerY: number,
+              topBound: number,
+              bottomBound: number,
+              segH: number,
+              need: number,
+            ) => {
+              if (segH >= need + 24 && Math.abs(centerY - tmaY) < 15) {
+                return tmaY > centerY
+                  ? Math.max(topBound + need / 2, topBound + segH * 0.28)
+                  : Math.min(bottomBound - need / 2, topBound + segH * 0.72);
+              }
+              return centerY;
+            };
+
+            if (!showSplit || item.voiceCount === 0 || item.chatCount === 0) {
+              const singleValue =
+                showSplit && item.voiceCount === 0
+                  ? item.chatCount
+                  : showSplit && item.chatCount === 0
+                    ? item.voiceCount
+                    : item.totalCount;
+              const need = String(singleValue).length * charPx + 6;
+              const fitsInside = totalH >= need + 8;
+              const labelY = fitsInside
+                ? avoidTma(barY + totalH / 2, barY, barBottomY, totalH, need)
+                : barY - 4;
+              const fillColor = fitsInside && isSelected ? '#FFFFFF' : '#0F172A';
+
+              return (
+                <text
+                  key={`vol-label-${item.key}`}
+                  x={centerX}
+                  y={labelY}
+                  textAnchor={fitsInside ? 'middle' : 'start'}
+                  dominantBaseline="central"
+                  transform={`rotate(-90 ${centerX} ${labelY})`}
+                  fill={fillColor}
+                  className={`pointer-events-none font-mono ${textSizeClass} tabular-nums ${weightClass}`}
+                >
+                  {singleValue}
+                </text>
+              );
+            }
+
+            // Stacked Voice (blue, bottom) + Chat (green, top): label both segments cleanly
+            const voiceH = (item.voiceCount / item.totalCount) * totalH;
+            const chatH = totalH - voiceH;
+            const voiceTopY = barBottomY - voiceH;
+            const chatTopY = barY;
+
+            const voiceNeed = String(item.voiceCount).length * charPx + 6;
+            const chatNeed = String(item.chatCount).length * charPx + 6;
+            const voiceFits = voiceH >= voiceNeed + 4;
+            const chatFits = chatH >= chatNeed + 4;
+
+            let voiceLabelY: number;
+            let voiceAnchor: 'middle' | 'start' = 'middle';
+            let voiceFill = isSelected ? '#FFFFFF' : '#0F172A';
+
+            let chatLabelY: number;
+            let chatAnchor: 'middle' | 'start' = 'middle';
+            let chatFill = isSelected ? '#FFFFFF' : '#0F172A';
+
+            if (voiceFits && chatFits) {
+              voiceLabelY = avoidTma(voiceTopY + voiceH / 2, voiceTopY, barBottomY, voiceH, voiceNeed);
+              chatLabelY = avoidTma(chatTopY + chatH / 2, chatTopY, voiceTopY, chatH, chatNeed);
+            } else if (!voiceFits && chatFits) {
+              const remainingBottom = barBottomY - 3 - voiceNeed - 4;
+              const remainingH = remainingBottom - chatTopY;
+              if (remainingH >= chatNeed) {
+                voiceLabelY = barBottomY - 3;
+                voiceAnchor = 'start';
+                voiceFill = isSelected ? '#FFFFFF' : '#0F172A';
+                chatLabelY = avoidTma(
+                  chatTopY + remainingH / 2,
+                  chatTopY,
+                  remainingBottom,
+                  remainingH,
+                  chatNeed,
+                );
+              } else {
+                voiceLabelY = barY - 4;
+                voiceAnchor = 'start';
+                voiceFill = '#0369A1';
+                chatLabelY = barY - 4 - voiceNeed;
+                chatAnchor = 'start';
+                chatFill = '#006875';
+              }
+            } else if (voiceFits && !chatFits) {
+              voiceLabelY = avoidTma(voiceTopY + voiceH / 2, voiceTopY, barBottomY, voiceH, voiceNeed);
+              chatLabelY = barY - 4;
+              chatAnchor = 'start';
+              chatFill = '#006875';
+            } else {
+              voiceLabelY = barY - 4;
+              voiceAnchor = 'start';
+              voiceFill = '#0369A1';
+              chatLabelY = barY - 4 - voiceNeed;
+              chatAnchor = 'start';
+              chatFill = '#006875';
+            }
 
             return (
-              <text
-                key={`vol-label-${item.key}`}
-                x={centerX}
-                y={labelY}
-                textAnchor={fitsInside ? 'middle' : 'start'}
-                dominantBaseline="central"
-                transform={`rotate(-90 ${centerX} ${labelY})`}
-                className={`pointer-events-none font-mono ${
-                  items.length > 28 ? 'text-[9px]' : 'text-[10px]'
-                } tabular-nums ${
-                  isHovered || isSelected ? 'fill-slate-950 font-semibold' : 'fill-slate-900 font-medium'
-                }`}
-              >
-                {item.totalCount}
-              </text>
+              <g key={`vol-label-${item.key}`} className="pointer-events-none">
+                <text
+                  x={centerX}
+                  y={voiceLabelY}
+                  textAnchor={voiceAnchor}
+                  dominantBaseline="central"
+                  transform={`rotate(-90 ${centerX} ${voiceLabelY})`}
+                  fill={voiceFill}
+                  className={`font-mono ${textSizeClass} tabular-nums ${weightClass}`}
+                >
+                  {item.voiceCount}
+                </text>
+                <text
+                  x={centerX}
+                  y={chatLabelY}
+                  textAnchor={chatAnchor}
+                  dominantBaseline="central"
+                  transform={`rotate(-90 ${centerX} ${chatLabelY})`}
+                  fill={chatFill}
+                  className={`font-mono ${textSizeClass} tabular-nums ${weightClass}`}
+                >
+                  {item.chatCount}
+                </text>
+              </g>
             );
           })}
         </svg>
