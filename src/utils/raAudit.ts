@@ -1022,10 +1022,14 @@ export function computeRaTmaCrossAnalysis(
 
     const raProto = ra.raNumber.replace(/\W/g, '').toUpperCase();
     const obsTails = extractPhoneTailList(ra.observation);
-    const directHits: AttendanceRecord[] = [];
+    let directHitCount = 0;
 
     if (raProto && byProtocol.has(raProto)) {
-      directHits.push(...(byProtocol.get(raProto) ?? []));
+      const list = byProtocol.get(raProto);
+      if (list && list.length > 0) {
+        directHitCount += list.length;
+        for (const hit of list) entry.directContacts.set(hit.id, hit);
+      }
     }
     for (const tail of obsTails) {
       const sameDay =
@@ -1033,44 +1037,49 @@ export function computeRaTmaCrossAnalysis(
           ? byPhoneTailAndDate.get(`${tail}|${ra.attendanceDateIso}`)
           : undefined;
       if (sameDay && sameDay.length > 0) {
-        directHits.push(...sameDay);
+        directHitCount += sameDay.length;
+        for (const hit of sameDay) entry.directContacts.set(hit.id, hit);
       } else if (byPhoneTail.has(tail)) {
-        directHits.push(...(byPhoneTail.get(tail) ?? []));
+        const list = byPhoneTail.get(tail);
+        if (list && list.length > 0) {
+          directHitCount += list.length;
+          for (const hit of list) entry.directContacts.set(hit.id, hit);
+        }
       }
     }
 
-    if (directHits.length > 0) {
+    if (directHitCount > 0) {
       totalDirectMatches++;
       entry.matchedRaIds.add(ra.id);
       globalMatchedRaIds.add(ra.id);
-      for (const hit of directHits) {
-        entry.directContacts.set(hit.id, hit);
-      }
     } else if (ra.attendanceDateIso && ra.attendanceDateIso !== 'Sem data') {
       // Correlated match: same Agent + Date, or Date + Hour window (±1h)
-      const correlatedHits: AttendanceRecord[] = [];
+      let hasCorrelatedHit = false;
       const raAgentNorm = normText(ra.agent);
       if (raAgentNorm && raAgentNorm !== 'NAO INFORMADO' && raAgentNorm !== 'EXEMPLO') {
         const agentDay = byAgentAndDate.get(`${raAgentNorm}|${ra.attendanceDateIso}`);
-        if (agentDay) correlatedHits.push(...agentDay);
+        if (agentDay && agentDay.length > 0) {
+          hasCorrelatedHit = true;
+          for (const hit of agentDay) entry.correlatedContacts.set(hit.id, hit);
+        }
       }
 
-      if (correlatedHits.length === 0 && ra.attendanceUtcMs !== null) {
+      if (!hasCorrelatedHit && ra.attendanceUtcMs !== null) {
         const hour = new Date(ra.attendanceUtcMs).getUTCHours();
         for (const h of [hour, hour - 1, hour + 1]) {
           if (h >= 0 && h <= 23) {
             const list = byDateAndHour.get(`${ra.attendanceDateIso}|${h}`);
-            if (list) correlatedHits.push(...list);
+            if (list && list.length > 0) {
+              hasCorrelatedHit = true;
+              for (const hit of list) entry.correlatedContacts.set(hit.id, hit);
+            }
           }
         }
       }
 
-      if (correlatedHits.length > 0) {
+      if (hasCorrelatedHit) {
         entry.matchedRaIds.add(ra.id);
         globalMatchedRaIds.add(ra.id);
-        for (const hit of correlatedHits) {
-          entry.correlatedContacts.set(hit.id, hit);
-        }
       }
     }
 
@@ -1080,7 +1089,7 @@ export function computeRaTmaCrossAnalysis(
       ra.isDuplicateRegistration ||
       (regKey ? (raRegCounts.get(regKey) ?? 0) >= 2 : false) ||
       obsTails.some((t) => (raPhoneCounts.get(t) ?? 0) >= 2 || (phoneRecontactCount.get(t) ?? 0) >= 2);
-    if (hasMultiRa || directHits.length >= 2) {
+    if (hasMultiRa || directHitCount >= 2) {
       entry.recontactRaIds.add(ra.id);
     }
   }

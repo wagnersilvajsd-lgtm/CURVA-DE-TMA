@@ -192,31 +192,19 @@ const ATTENDANCE_HEADER_HINTS = [
   'chatbot',
 ];
 
-function extractSheetTable(sheet: XLSX.WorkSheet): {
+function resolveHeadersFromMatrix(matrix: unknown[][]): {
+  headerRowIdx: number;
   headers: string[];
-  formattedRows: Record<string, unknown>[];
-  rawRows: Record<string, unknown>[];
 } {
-  const fmtMatrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-    header: 1,
-    raw: false,
-    defval: '',
-  });
-  const rawMatrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-    header: 1,
-    raw: true,
-    defval: '',
-  });
-
-  if (fmtMatrix.length === 0) {
-    return {headers: [], formattedRows: [], rawRows: []};
+  if (matrix.length === 0) {
+    return {headerRowIdx: 0, headers: []};
   }
 
   let headerRowIdx = 0;
   let bestScore = -1;
-  const maxScan = Math.min(15, fmtMatrix.length);
+  const maxScan = Math.min(15, matrix.length);
   for (let r = 0; r < maxScan; r++) {
-    const row = fmtMatrix[r] ?? [];
+    const row = matrix[r] ?? [];
     const normCells = row.map((c) => normalizeHeader(c)).filter(Boolean);
     if (normCells.length < 2) continue;
     let score = 0;
@@ -231,7 +219,7 @@ function extractSheetTable(sheet: XLSX.WorkSheet): {
     }
   }
 
-  const rawHeaderCells = fmtMatrix[headerRowIdx] ?? [];
+  const rawHeaderCells = matrix[headerRowIdx] ?? [];
   const seenHeaders = new Map<string, number>();
   const headers = rawHeaderCells.map((cell, idx) => {
     const base = String(cell ?? '').trim() || `Coluna_${idx + 1}`;
@@ -240,34 +228,19 @@ function extractSheetTable(sheet: XLSX.WorkSheet): {
     return count === 0 ? base : `${base}_${count + 1}`;
   });
 
-  const formattedRows: Record<string, unknown>[] = [];
-  const rawRows: Record<string, unknown>[] = [];
+  return {headerRowIdx, headers};
+}
 
-  for (let r = headerRowIdx + 1; r < fmtMatrix.length; r++) {
-    const fmtCells = fmtMatrix[r] ?? [];
-    const rawCells = rawMatrix[r] ?? fmtCells;
-    const fmtObj: Record<string, unknown> = {};
-    const rawObj: Record<string, unknown> = {};
-    let hasValue = false;
-
-    for (let c = 0; c < headers.length; c++) {
-      const key = headers[c];
-      const fv = fmtCells[c] ?? '';
-      const rv = rawCells[c] ?? '';
-      fmtObj[key] = fv;
-      rawObj[key] = rv;
-      if (String(fv).trim() !== '' || String(rv).trim() !== '') {
-        hasValue = true;
-      }
-    }
-
-    if (hasValue) {
-      formattedRows.push(fmtObj);
-      rawRows.push(rawObj);
-    }
+function getPreviewRange(sheet: XLSX.WorkSheet, maxRows = 15): XLSX.Range | number {
+  const ref = sheet['!ref'];
+  if (!ref) return 0;
+  try {
+    const decoded = XLSX.utils.decode_range(ref);
+    decoded.e.r = Math.min(decoded.e.r, decoded.s.r + maxRows - 1);
+    return decoded;
+  } catch {
+    return 0;
   }
-
-  return {headers, formattedRows, rawRows};
 }
 
 function pad2(n: number): string {
@@ -457,36 +430,57 @@ function parseSheetRows(
   const warnings: string[] = [];
   let invalidDurationCount = 0;
 
-  const {headers, formattedRows, rawRows} = extractSheetTable(sheet);
+  const fmtMatrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+    header: 1,
+    raw: false,
+    defval: '',
+  });
+  const rawMatrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+    header: 1,
+    raw: true,
+    defval: '',
+  });
 
-  if (formattedRows.length === 0) {
+  const {headerRowIdx, headers} = resolveHeadersFromMatrix(fmtMatrix);
+
+  if (headers.length === 0 || fmtMatrix.length <= headerRowIdx + 1) {
     warnings.push(`A aba "${sheetName}" está vazia.`);
     return {records: [], warnings, invalidDurationCount};
   }
 
   const colMap = buildHeaderMap(headers);
+  const colIndexMap: Partial<Record<ColumnKey, number>> = {};
+  (Object.keys(colMap) as ColumnKey[]).forEach((key) => {
+    const headerName = colMap[key];
+    if (headerName !== undefined) {
+      const idx = headers.indexOf(headerName);
+      if (idx >= 0) colIndexMap[key] = idx;
+    }
+  });
 
-  if (!colMap.entryDate) {
+  if (colIndexMap.entryDate === undefined) {
     warnings.push(
       `Aba "${sheetName}": coluna de início ("Data do inicio do atendimento" ou "DATA DA ENTRADA") não encontrada.`,
     );
   }
-  if (!colMap.closingDate) {
+  if (colIndexMap.closingDate === undefined) {
     warnings.push(
       `Aba "${sheetName}": coluna de encerramento ("Data do Encerramento do atendimento" ou "DATA DO ENCERRAMENTO") não encontrada.`,
     );
   }
 
   const records: AttendanceRecord[] = [];
+  let rowSeq = 0;
 
-  for (let i = 0; i < formattedRows.length; i++) {
-    const fmtRow = formattedRows[i];
-    const rawRow = rawRows[i] ?? fmtRow;
+  for (let r = headerRowIdx + 1; r < fmtMatrix.length; r++) {
+    const fmtCells = fmtMatrix[r];
+    if (!fmtCells || fmtCells.length === 0) continue;
+    const rawCells = rawMatrix[r] ?? fmtCells;
 
     const getVal = (key: ColumnKey): {fmt: unknown; raw: unknown} => {
-      const col = colMap[key];
-      if (!col) return {fmt: '', raw: ''};
-      return {fmt: fmtRow[col], raw: rawRow[col]};
+      const idx = colIndexMap[key];
+      if (idx === undefined) return {fmt: '', raw: ''};
+      return {fmt: fmtCells[idx] ?? '', raw: rawCells[idx] ?? ''};
     };
 
     const entryDateVal = getVal('entryDate');
@@ -519,6 +513,7 @@ function parseSheetRows(
     ].some((v) => String(v ?? '').trim() !== '');
 
     if (!hasAnyContent) continue;
+    rowSeq++;
 
     // Parse estritamente manual de "Data do inicio do atendimento" / "Data da Entrada" e "Data do Encerramento"
     const startDt = parseBrazilianDateTime(entryDateVal.raw, entryDateVal.fmt);
@@ -544,13 +539,13 @@ function parseSheetRows(
 
     const agent = agentText || 'Não informado';
     const customerNumber = String(numVal.fmt ?? '').trim() || '-';
-    const protocol = String(protocolVal.fmt ?? '').trim() || `${segment.toUpperCase()}-${i + 1}`;
+    const protocol = String(protocolVal.fmt ?? '').trim() || `${segment.toUpperCase()}-${rowSeq}`;
     const queue = String(queueVal.fmt ?? '').trim() || 'Geral';
     const disconnectReason = String(disconnectVal.fmt ?? '').trim() || 'Não informado';
-    const waitSeconds = colMap.waitSeconds ? parseWaitSeconds(waitVal.raw, waitVal.fmt) : null;
+    const waitSeconds = colIndexMap.waitSeconds !== undefined ? parseWaitSeconds(waitVal.raw, waitVal.fmt) : null;
 
     const record: AttendanceRecord = {
-      id: `${segment}-${i + 1}-${protocol}`,
+      id: `${segment}-${rowSeq}-${protocol}`,
       segment,
       entryTimeRaw: String(entryDateVal.fmt ?? ''),
       entryHour: startDt ? startDt.hour : 0,
@@ -582,7 +577,13 @@ function parseSheetRows(
 }
 
 function detectSingleSheetSegment(sheet: XLSX.WorkSheet): Segment {
-  const {headers} = extractSheetTable(sheet);
+  const previewMatrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+    header: 1,
+    raw: false,
+    defval: '',
+    range: getPreviewRange(sheet, 15),
+  });
+  const {headers} = resolveHeadersFromMatrix(previewMatrix);
   const normHeaders = headers.map((h) => normalizeHeader(h));
   const hasVoiceSignature = normHeaders.some(
     (h) =>
@@ -663,17 +664,25 @@ export async function parseSpreadsheetFile(file: File): Promise<ParsedWorkbookRe
 
   if (voiceSheetName && workbook.Sheets[voiceSheetName]) {
     const parsedVoice = parseSheetRows(workbook.Sheets[voiceSheetName], 'voice', voiceSheetName);
-    allRecords.push(...parsedVoice.records);
+    for (const rec of parsedVoice.records) {
+      allRecords.push(rec);
+    }
     voiceCount = parsedVoice.records.length;
-    warnings.push(...parsedVoice.warnings);
+    for (const w of parsedVoice.warnings) {
+      warnings.push(w);
+    }
     invalidDurationCount += parsedVoice.invalidDurationCount;
   }
 
   if (chatSheetName && workbook.Sheets[chatSheetName]) {
     const parsedChat = parseSheetRows(workbook.Sheets[chatSheetName], 'chat', chatSheetName);
-    allRecords.push(...parsedChat.records);
+    for (const rec of parsedChat.records) {
+      allRecords.push(rec);
+    }
     chatCount = parsedChat.records.length;
-    warnings.push(...parsedChat.warnings);
+    for (const w of parsedChat.warnings) {
+      warnings.push(w);
+    }
     invalidDurationCount += parsedChat.invalidDurationCount;
   }
 
